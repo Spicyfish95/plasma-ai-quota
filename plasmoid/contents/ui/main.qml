@@ -1,0 +1,685 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.components as PlasmaComponents
+import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasma5support as Plasma5Support
+import org.kde.plasma.plasmoid
+import "Backend.js" as Backend
+
+PlasmoidItem {
+    id: root
+
+    readonly property bool chinese: Qt.locale().name.startsWith("zh")
+    readonly property string titleText: tr("AI Quota", "AI 额度")
+    readonly property var settings: Plasmoid.configuration
+    readonly property var labels: ({
+            codex_primary: tr("Primary window", "主要窗口"),
+            codex_secondary: tr("Secondary window", "次要窗口"),
+            codex_credits: tr("Credits", "积分余额"),
+            api_balance: tr("Balance", "余额"),
+            num_model_requests: tr("Requests · 24 h", "近 24 小时请求数"),
+            input_tokens: tr("Input tokens · 24 h", "近 24 小时输入 Token"),
+            output_tokens: tr("Output tokens · 24 h", "近 24 小时输出 Token"),
+            unlimited: tr("Unlimited", "不限"),
+            unauthorized: tr("Check the API key and its permissions", "请检查 API 密钥及其权限"),
+            connection: tr("Could not reach the server", "无法连接服务器"),
+            invalid_response: tr("Could not read the response", "无法读取响应"),
+            timeout: tr("Request timed out", "请求超时"),
+            codex_missing: tr("Install the Codex CLI", "请安装 Codex CLI"),
+            codex_login: tr("Sign in to Codex with your ChatGPT account", "请用 ChatGPT 账号登录 Codex"),
+            codex_rpc: tr("Could not read Codex account limits", "无法读取 Codex 账户额度"),
+            antigravity_missing: tr("Open Antigravity and sign in", "请打开 Antigravity 并登录"),
+            antigravity_unavailable: tr("Antigravity did not return quota data", "Antigravity 未返回额度数据"),
+            config_invalid: tr("Check providers.json", "请检查 providers.json"),
+            https_required: tr("The quota URL must use HTTPS", "额度接口必须使用 HTTPS"),
+            key_missing: tr("Check the API key source", "请检查 API 密钥来源"),
+            no_quota: tr("No quota data returned", "接口未返回可用额度")
+        })
+    property var providers: []
+    readonly property bool horizontalCards: settings.cardLayout === 1
+    readonly property var orderedProviders: {
+        const order = readProviderOrder(settings.providerOrder);
+        const byId = new Map(providers.map(provider => [provider.id, provider]));
+        const sorted = [];
+        for (const id of order) {
+            if (byId.has(id)) {
+                sorted.push(byId.get(id));
+                byId.delete(id);
+            }
+        }
+        return sorted.concat(Array.from(byId.values()));
+    }
+    property var history: Object.create(null)
+    readonly property bool showUsed: settings.quotaMode === 1
+    readonly property string measureLabel: showUsed ? tr("Used", "已用量") : tr("Remaining", "剩余")
+    readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)
+    property bool pendingDiscovery: false
+    property bool queuedDiscovery: false
+    property var configIssues: []
+    property string pendingCommand: ""
+    property string globalError: ""
+    readonly property date lastUpdate: new Date(providers.reduce((timestamp, provider) => provider.rows.length > 0 ? Math.max(timestamp, provider.timestamp * 1000) : timestamp, 0))
+
+    Plasmoid.title: titleText
+    Plasmoid.icon: "view-statistics"
+    Plasmoid.backgroundHints: PlasmaCore.Types.DefaultBackground | PlasmaCore.Types.ConfigurableBackground
+    preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Planar ? fullRepresentation : compactRepresentation
+    toolTipMainText: titleText
+    toolTipSubText: tr("Provider balances and reset times", "服务商余额与重置时间")
+
+    function tr(english, chineseText) {
+        return chinese ? chineseText : english;
+    }
+
+    function refresh(discover) {
+        if (pendingCommand.length > 0) {
+            queuedDiscovery = queuedDiscovery || discover;
+            return;
+        }
+        const args = [];
+        if (!settings.showCodex)
+            args.push("--no-codex");
+        if (!settings.showAntigravity)
+            args.push("--no-antigravity");
+        if (!discover) {
+            if (activeIds.length === 0)
+                return;
+            args.push("--active", JSON.stringify(activeIds));
+        }
+        pendingCommand = Backend.command(Qt.resolvedUrl("../code/quotas.py"), args);
+        pendingDiscovery = discover;
+        runner.connectSource(pendingCommand);
+    }
+
+    function finish(source) {
+        runner.disconnectSource(source);
+        pendingCommand = "";
+        if (queuedDiscovery) {
+            queuedDiscovery = false;
+            refreshAfterCommand.restart();
+        }
+    }
+
+    function applySnapshot(result, discovery) {
+        const previous = Object.create(null);
+        for (const provider of providers)
+            previous[provider.id] = provider;
+        const entries = [];
+        for (const provider of result.providers) {
+            if ((provider.id === "codex" && !settings.showCodex) || (provider.id === "antigravity" && !settings.showAntigravity))
+                continue;
+            const older = previous[provider.id];
+            if (provider.error && older && older.rows.length > 0) {
+                provider.rows = older.rows;
+                provider.timestamp = older.timestamp;
+                provider.stale = true;
+            }
+            entries.push(provider);
+        }
+        if (result.configError) {
+            for (const provider of providers) {
+                if (provider.id.startsWith("api:"))
+                    entries.push(Object.assign({}, provider, {
+                        stale: true,
+                        error: result.configError
+                    }));
+            }
+        }
+        const samples = Object.create(null);
+        for (const provider of entries) {
+            provider.rows.forEach((metric, index) => {
+                if (metric.remaining === null)
+                    return;
+                const key = metricKey(provider, metric, index);
+                const series = history[key] || [];
+                const last = series[series.length - 1];
+                samples[key] = provider.error || last?.time === provider.timestamp ? series : [...series.slice(-29),
+                    {
+                        time: provider.timestamp,
+                        percent: metric.remaining
+                    }
+                ];
+            });
+        }
+        history = samples;
+        providers = entries;
+        if (discovery)
+            configIssues = result.configIssues || [];
+        else if (result.configIssues?.length)
+            configIssues = configIssues.concat(result.configIssues);
+        globalError = labels[result.configError] || configIssues.map(issue => issue.name + " · " + (labels[issue.error] || issue.error)).join("\n");
+    }
+
+    function markUnavailable() {
+        providers = providers.map(provider => Object.assign({}, provider, {
+                stale: provider.rows.length > 0
+            }));
+        globalError = tr("Could not refresh quotas", "暂时无法刷新额度");
+    }
+
+    function rowLabel(metric) {
+        let label = metric.labelKey ? labels[metric.label] : metric.label;
+        if (metric.minutes > 0) {
+            if (metric.minutes % 1440 === 0)
+                label = (metric.minutes / 1440) + tr(" d", " 天");
+            else if (metric.minutes % 60 === 0)
+                label = (metric.minutes / 60) + tr(" h", " 小时");
+            else
+                label = metric.minutes + tr(" min", " 分钟");
+            label += tr(" window", "窗口");
+        }
+        return metric.bucket ? metric.bucket + " · " + label : label;
+    }
+
+    function metricKey(provider, metric, index) {
+        return JSON.stringify([provider.id, metric.bucket || "", metric.label, index]);
+    }
+
+    function gaugeValue(metric) {
+        return showUsed ? 100 - metric.remaining : metric.remaining;
+    }
+
+    function rowValue(metric) {
+        if (metric.valueKey)
+            return labels[metric.valueKey];
+        if (metric.remaining !== null) {
+            const value = gaugeValue(metric);
+            return Number(value).toLocaleString(Qt.locale(), "f", Number.isInteger(value) ? 0 : 1) + "%";
+        }
+        if (metric.value)
+            return metric.value;
+        return "—";
+    }
+
+    function balanceValue(metric) {
+        const amount = Number(metric.balance);
+        const symbol = settings.balanceCurrency === 1 ? "$" : "¥";
+        return (amount <= -0.005 ? "−" : "") + symbol + Math.abs(amount).toLocaleString(Qt.locale(), "f", 2);
+    }
+
+    function readProviderOrder(raw) {
+        try {
+            const order = JSON.parse(raw);
+            return Array.isArray(order) ? order : [];
+        } catch (error) {
+            return [];
+        }
+    }
+
+    function moveProvider(sourceId, targetId) {
+        const visibleIds = orderedProviders.map(provider => provider.id);
+        const sourceIndex = visibleIds.indexOf(sourceId);
+        const targetIndex = visibleIds.indexOf(targetId);
+        if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex)
+            return;
+        const visible = new Set(visibleIds);
+        const stored = [...new Set(readProviderOrder(settings.providerOrder).concat(visibleIds))];
+        visibleIds.splice(targetIndex, 0, visibleIds.splice(sourceIndex, 1)[0]);
+        let index = 0;
+        settings.providerOrder = JSON.stringify(stored.map(id => visible.has(id) ? visibleIds[index++] : id));
+    }
+
+    Component.onCompleted: refresh(true)
+
+    Connections {
+        target: root.settings
+        function onShowCodexChanged() {
+            refreshAfterCommand.restart();
+        }
+        function onShowAntigravityChanged() {
+            refreshAfterCommand.restart();
+        }
+        function onApiRevisionChanged() {
+            root.providers = root.providers.filter(provider => !provider.id.startsWith("api:"));
+            const localHistory = Object.create(null);
+            for (const key of Object.keys(root.history)) {
+                if (!key.startsWith('["api:'))
+                    localHistory[key] = root.history[key];
+            }
+            root.history = localHistory;
+            refreshAfterCommand.restart();
+        }
+    }
+
+    Timer {
+        id: refreshAfterCommand
+        interval: 100
+        onTriggered: root.refresh(true)
+    }
+
+    Timer {
+        interval: Math.max(1, root.settings.refreshMinutes) * 60000
+        running: root.activeIds.length > 0 && !root.pendingCommand
+        repeat: true
+        onTriggered: root.refresh(false)
+    }
+
+    Timer {
+        interval: 45000
+        running: root.pendingCommand.length > 0
+        onTriggered: {
+            root.finish(root.pendingCommand);
+            root.markUnavailable();
+        }
+    }
+
+    Plasma5Support.DataSource {
+        id: runner
+        engine: "executable"
+        onNewData: (source, data) => {
+            if (source !== root.pendingCommand || data["exit code"] === undefined)
+                return;
+            const discovery = root.pendingDiscovery;
+            root.finish(source);
+            try {
+                if (Number(data["exit code"]) !== 0)
+                    throw new Error();
+                root.applySnapshot(JSON.parse(data.stdout), discovery);
+            } catch (error) {
+                root.markUnavailable();
+            }
+        }
+    }
+
+    compactRepresentation: PlasmaComponents.ToolButton {
+        icon.name: "view-statistics"
+        text: root.titleText
+        display: PlasmaComponents.ToolButton.IconOnly
+        onClicked: root.expanded = !root.expanded
+    }
+
+    fullRepresentation: ColumnLayout {
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 12
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 9
+        Layout.preferredWidth: Kirigami.Units.gridUnit * (root.horizontalCards ? 33 : 19)
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 21
+        spacing: Kirigami.Units.smallSpacing
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 2
+                text: root.titleText
+            }
+            PlasmaComponents.BusyIndicator {
+                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                running: root.pendingCommand.length > 0
+                visible: running
+            }
+            PlasmaComponents.ToolButton {
+                icon.name: "configure"
+                text: root.tr("Settings", "设置")
+                display: PlasmaComponents.ToolButton.IconOnly
+                onClicked: Plasmoid.internalAction("configure").trigger()
+                PlasmaComponents.ToolTip.text: text
+                PlasmaComponents.ToolTip.visible: hovered
+            }
+            PlasmaComponents.ToolButton {
+                icon.name: "view-refresh"
+                text: root.tr("Refresh", "刷新")
+                display: PlasmaComponents.ToolButton.IconOnly
+                enabled: !root.pendingCommand
+                onClicked: root.refresh(true)
+                PlasmaComponents.ToolTip.text: text
+                PlasmaComponents.ToolTip.visible: hovered
+            }
+        }
+
+        PlasmaComponents.ScrollView {
+            id: scroller
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            PlasmaComponents.ScrollBar.horizontal.policy: PlasmaComponents.ScrollBar.AlwaysOff
+
+            ColumnLayout {
+                width: scroller.contentWidth
+                spacing: Kirigami.Units.smallSpacing
+
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    Layout.margins: Kirigami.Units.smallSpacing
+                    visible: root.globalError.length > 0 || root.providers.length === 0
+                    text: root.globalError || (root.pendingCommand ? root.tr("Reading quotas…", "正在读取额度…") : root.tr("Enable a signed-in Codex or Antigravity account, or add an API provider in settings.", "在设置中启用已登录的 Codex 或 Antigravity，或添加 API 服务商。"))
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                }
+
+                GridLayout {
+                    id: cards
+                    Layout.fillWidth: true
+                    readonly property real minimumCardWidth: Kirigami.Units.gridUnit * 8
+                    columns: root.horizontalCards ? Math.max(1, Math.min(root.orderedProviders.length,
+                        Math.floor((scroller.availableWidth + columnSpacing) / (minimumCardWidth + columnSpacing)))) : 1
+                    uniformCellWidths: true
+                    columnSpacing: Kirigami.Units.smallSpacing
+                    rowSpacing: Kirigami.Units.smallSpacing
+                    property string draggingId: ""
+                    property string targetId: ""
+                    property point pointerInViewport: Qt.point(0, 0)
+                    property point pressOffset: Qt.point(0, 0)
+                    property point pointerInGrid: Qt.point(0, 0)
+                    property bool settling: false
+                    readonly property var previewOrder: {
+                        const ids = root.orderedProviders.map(provider => provider.id);
+                        const from = ids.indexOf(draggingId);
+                        const to = ids.indexOf(targetId);
+                        if (from >= 0 && to >= 0 && from !== to)
+                            ids.splice(to, 0, ids.splice(from, 1)[0]);
+                        return ids;
+                    }
+
+                    function resetDrag() {
+                        settleTimer.stop();
+                        draggingId = "";
+                        targetId = "";
+                        settling = false;
+                    }
+
+                    function updateTarget() {
+                        const point = mapFromItem(scroller, pointerInViewport);
+                        pointerInGrid = point;
+                        let closest = Infinity;
+                        for (let index = 0; index < cardRepeater.count; index++) {
+                            const item = cardRepeater.itemAt(index);
+                            if (!item)
+                                continue;
+                            const dx = Math.max(item.x - point.x, 0, point.x - item.x - item.width);
+                            const dy = Math.max(item.y - point.y, 0, point.y - item.y - item.height);
+                            const distance = dx * dx + dy * dy;
+                            if (distance < closest) {
+                                closest = distance;
+                                targetId = item.provider.id;
+                            }
+                        }
+                    }
+
+                    Timer {
+                        running: cards.draggingId.length > 0 && !cards.settling
+                        repeat: true
+                        interval: 30
+                        onTriggered: {
+                            const viewport = scroller.contentItem as Flickable;
+                            const coordinate = cards.pointerInViewport.y;
+                            const extent = viewport.height;
+                            const step = coordinate < 24 ? -12 : coordinate > extent - 24 ? 12 : 0;
+                            if (!step)
+                                return;
+                            viewport.contentY = Math.max(0, Math.min(viewport.contentHeight - viewport.height, viewport.contentY + step));
+                            cards.updateTarget();
+                        }
+                    }
+
+                    Timer {
+                        id: settleTimer
+                        interval: 170
+                        onTriggered: {
+                            const sourceId = cards.draggingId;
+                            const targetId = cards.targetId;
+                            cards.resetDrag();
+                            root.moveProvider(sourceId, targetId);
+                        }
+                    }
+
+                    Repeater {
+                        id: cardRepeater
+                        model: root.orderedProviders
+
+                        delegate: Rectangle {
+                            id: card
+                            required property var modelData
+                            readonly property var provider: modelData
+                            readonly property bool floating: cards.draggingId === provider.id
+                            readonly property int previewIndex: cards.previewOrder.indexOf(provider.id)
+                            readonly property Item previewSlot: previewIndex >= 0 && previewIndex < cardRepeater.count
+                                ? cardRepeater.itemAt(previewIndex) : null
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: cards.minimumCardWidth
+                            Layout.alignment: Qt.AlignTop
+                            Layout.leftMargin: Kirigami.Units.smallSpacing
+                            Layout.rightMargin: Kirigami.Units.smallSpacing
+                            implicitHeight: details.implicitHeight + 2 * Kirigami.Units.smallSpacing + 4
+                            radius: Kirigami.Units.smallSpacing * 2
+                            color: floating ? Kirigami.Theme.backgroundColor : Qt.alpha(Kirigami.Theme.textColor, 0.055)
+                            border.color: floating ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.12)
+                            z: floating ? 1 : 0
+                            transform: Translate {
+                                x: card.floating && !cards.settling ? cards.pointerInGrid.x - cards.pressOffset.x - card.x
+                                    : (card.previewSlot?.x ?? card.x) - card.x
+                                y: card.floating && !cards.settling ? cards.pointerInGrid.y - cards.pressOffset.y - card.y
+                                    : (card.previewSlot?.y ?? card.y) - card.y
+                                Behavior on x {
+                                    enabled: cards.draggingId.length > 0 && (!card.floating || cards.settling)
+                                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                                }
+                                Behavior on y {
+                                    enabled: cards.draggingId.length > 0 && (!card.floating || cards.settling)
+                                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                                }
+                            }
+                            Component.onDestruction: {
+                                if (cards.draggingId === provider.id)
+                                    cards.resetDrag();
+                            }
+
+                            ColumnLayout {
+                                id: details
+                                anchors.fill: parent
+                                anchors.margins: Kirigami.Units.smallSpacing + 2
+                                spacing: Kirigami.Units.smallSpacing
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+
+                                    PlasmaComponents.Label {
+                                        Layout.fillWidth: true
+                                        font.bold: true
+                                        text: card.provider.name
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                        Layout.minimumWidth: 0
+                                    }
+                                    PlasmaComponents.Label {
+                                        visible: !!card.provider.stale && !grip.visible
+                                        text: root.tr("As of ", "上次 ") + Qt.formatDateTime(new Date(card.provider.timestamp * 1000), "MM-dd HH:mm")
+                                        opacity: 0.75
+                                    }
+
+                                    PlasmaComponents.ToolButton {
+                                        id: grip
+                                        visible: root.orderedProviders.length > 1 && (cardHover.hovered || hovered || card.floating)
+                                        icon.name: "transform-move"
+                                        text: root.tr("Drag to reorder", "拖动排序")
+                                        display: PlasmaComponents.ToolButton.IconOnly
+                                        PlasmaComponents.ToolTip.text: text
+                                        PlasmaComponents.ToolTip.visible: hovered && !reorder.active
+
+                                        DragHandler {
+                                            id: reorder
+                                            target: null
+                                            enabled: !cards.settling
+                                            cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                            onCentroidChanged: {
+                                                if (active) {
+                                                    cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
+                                                    cards.updateTarget();
+                                                }
+                                            }
+                                            onActiveChanged: {
+                                                if (active) {
+                                                    cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
+                                                    const press = cards.mapFromItem(null, centroid.scenePressPosition);
+                                                    cards.pressOffset = Qt.point(press.x - card.x, press.y - card.y);
+                                                    cards.targetId = card.provider.id;
+                                                    cards.updateTarget();
+                                                    cards.draggingId = card.provider.id;
+                                                }
+                                            }
+                                            onGrabChanged: transition => {
+                                                if ((transition === PointerDevice.UngrabExclusive || transition === PointerDevice.CancelGrabExclusive) && cards.draggingId === card.provider.id) {
+                                                    if (transition === PointerDevice.CancelGrabExclusive) {
+                                                        cards.resetDrag();
+                                                    } else {
+                                                        cards.settling = true;
+                                                        settleTimer.restart();
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                }
+
+                                PlasmaComponents.Label {
+                                    Layout.fillWidth: true
+                                    visible: !!card.provider.error
+                                    text: root.labels[card.provider.error] || card.provider.error || ""
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    opacity: 0.78
+                                }
+
+                                Repeater {
+                                    model: card.provider.rows
+
+                                    delegate: ColumnLayout {
+                                        id: metricItem
+                                        required property var modelData
+                                        required property int index
+                                        readonly property var metric: modelData
+                                        readonly property bool hasBalance: typeof metric.balance === "number"
+                                        readonly property bool hasQuota: metric.remaining !== null
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            visible: !metricItem.hasBalance
+                                            PlasmaComponents.Label {
+                                                Layout.fillWidth: true
+                                                text: root.rowLabel(metricItem.metric)
+                                                textFormat: Text.PlainText
+                                                elide: Text.ElideRight
+                                            }
+                                            PlasmaComponents.Label {
+                                                font.bold: true
+                                                visible: !metricItem.hasQuota || root.settings.quotaStyle === 0 || root.settings.quotaStyle === 3
+                                                text: (metricItem.hasQuota ? root.measureLabel + " " : "") + root.rowValue(metricItem.metric)
+                                                textFormat: Text.PlainText
+                                            }
+                                        }
+
+                                        PlasmaComponents.ProgressBar {
+                                            Layout.fillWidth: true
+                                            visible: metricItem.hasQuota && root.settings.quotaStyle === 0
+                                            from: 0
+                                            to: 100
+                                            value: metricItem.hasQuota ? root.gaugeValue(metricItem.metric) : 0
+                                            Accessible.name: root.rowLabel(metricItem.metric)
+                                        }
+
+                                        Item {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Kirigami.Units.gridUnit * (root.settings.quotaStyle === 3 ? 3 : 5)
+                                            visible: metricItem.hasQuota && root.settings.quotaStyle !== 0
+
+                                            QuotaGraphic {
+                                                anchors.fill: parent
+                                                style: root.settings.quotaStyle
+                                                percent: metricItem.hasQuota ? root.gaugeValue(metricItem.metric) : 0
+                                                used: root.showUsed
+                                                samples: root.history[root.metricKey(card.provider, metricItem.metric, metricItem.index)] || []
+                                            }
+                                            Column {
+                                                anchors.centerIn: parent
+                                                visible: root.settings.quotaStyle === 1 || root.settings.quotaStyle === 2
+                                                PlasmaComponents.Label {
+                                                    anchors.horizontalCenter: parent.horizontalCenter
+                                                    font.bold: true
+                                                    text: root.rowValue(metricItem.metric)
+                                                }
+                                                PlasmaComponents.Label {
+                                                    anchors.horizontalCenter: parent.horizontalCenter
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                    text: root.measureLabel
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: metricItem.hasBalance
+                                            Layout.fillWidth: true
+                                            implicitHeight: amountDetails.implicitHeight + 2 * Kirigami.Units.smallSpacing
+                                            radius: Kirigami.Units.cornerRadius
+                                            color: Qt.alpha(Kirigami.Theme.highlightColor, 0.09)
+
+                                            ColumnLayout {
+                                                id: amountDetails
+                                                anchors.fill: parent
+                                                anchors.margins: Kirigami.Units.smallSpacing
+                                                spacing: 1
+
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    PlasmaComponents.Label {
+                                                        Layout.fillWidth: true
+                                                        text: root.rowLabel(metricItem.metric)
+                                                        textFormat: Text.PlainText
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    PlasmaComponents.Label {
+                                                        visible: !!metricItem.metric.currency
+                                                        text: metricItem.metric.currency || ""
+                                                        textFormat: Text.PlainText
+                                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                        opacity: 0.75
+                                                    }
+                                                }
+                                                Kirigami.Heading {
+                                                    Layout.fillWidth: true
+                                                    level: 2
+                                                    font.bold: true
+                                                    text: metricItem.hasBalance ? root.balanceValue(metricItem.metric) : ""
+                                                    textFormat: Text.PlainText
+                                                    elide: Text.ElideRight
+                                                }
+                                            }
+                                        }
+
+                                        PlasmaComponents.Label {
+                                            Layout.fillWidth: true
+                                            visible: metricItem.metric.reset !== null
+                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            text: metricItem.metric.reset === null ? "" : root.tr("Resets ", "重置于 ") + Qt.formatDateTime(new Date(metricItem.metric.reset * 1000), "MM-dd HH:mm")
+                                            opacity: 0.68
+                                        }
+                                    }
+                                }
+                            }
+
+                            HoverHandler { id: cardHover }
+                        }
+                    }
+                }
+            }
+        }
+
+        PlasmaComponents.Label {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            visible: root.lastUpdate.getTime() > 0
+            text: root.tr("Last updated ", "最近更新 ") + Qt.formatTime(root.lastUpdate, "HH:mm:ss")
+            font.pointSize: Kirigami.Theme.smallFont.pointSize
+            opacity: 0.68
+        }
+    }
+}

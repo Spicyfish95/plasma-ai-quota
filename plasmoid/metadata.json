@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Id": "org.spicyfish.aiquota",
+        "Name": "AI Quota",
+        "Name[zh_CN]": "AI 额度",
+        "Description": "Track Codex, Antigravity and API provider quotas",
+        "Description[zh_CN]": "查看 Codex、Antigravity 和 API 服务商的额度",
+        "Category": "System Information",
+        "Icon": "view-statistics",
+        "Version": "0.3.7"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

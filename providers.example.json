@@ -1,0 +1,43 @@
+{
+  "providers": [
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "type": "openai",
+      "enabled": false,
+      "key_file": "openai.key"
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "type": "deepseek",
+      "enabled": false,
+      "key_file": "deepseek.key"
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "type": "openrouter",
+      "enabled": false,
+      "key_file": "openrouter.key"
+    },
+    {
+      "id": "my-gateway",
+      "name": "我的 API 网关",
+      "type": "custom",
+      "enabled": false,
+      "url": "https://api.example.com/user/quota",
+      "key_file": "my-gateway.key",
+      "metrics": [
+        {
+          "label": "剩余额度",
+          "path": "data.remaining",
+          "limit_path": "data.total",
+          "reset_path": "data.reset_at",
+          "scale": 1,
+          "unit": "USD"
+        }
+      ]
+    }
+  ]
+}

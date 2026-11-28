@@ -18,6 +18,7 @@ Controls.ScrollView {
     property int cfg_antigravityRefreshMinutes: 5
     property alias cfg_antigravitySessionSeconds: sessionInterval.value
     property int cfg_quotaStyle: 0
+    property alias cfg_resetDisplay: resetDisplay.currentIndex
     property alias cfg_barThickness: barThickness.value
     property alias cfg_ringThickness: ringThickness.value
     property alias cfg_markerThickness: markerThickness.value
@@ -122,6 +123,12 @@ Controls.ScrollView {
                     : ["Progress bar", "Circular", "Water level"]
                 currentIndex: page.cfg_quotaStyle === 1 || page.cfg_quotaStyle === 2 ? page.cfg_quotaStyle : 0
                 onActivated: index => page.cfg_quotaStyle = index
+            }
+            Controls.Label { text: page.tr("Reset time display", "重置时间显示") }
+            Controls.ComboBox {
+                id: resetDisplay
+                Layout.fillWidth: true
+                model: page.chinese ? ["具体日期", "天数倒计时"] : ["Date and time", "Countdown"]
             }
             Controls.Label { text: page.tr("Bar thickness (px)", "条形粗细（像素）") }
             ThicknessSlider {

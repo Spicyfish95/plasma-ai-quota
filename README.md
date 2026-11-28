@@ -21,7 +21,9 @@ Codex 查询优先使用 Plasma 进程继承的 HTTPS 代理。没有代理环�
 | OpenRouter | 账户剩余积分美元值 | `GET /api/v1/credits`，需要有权读取积分的管理密钥 |
 | 自定义服务 | 余额、额度、剩余比例及重置时间 | 供应商提供的 HTTPS GET JSON 接口 |
 
-用量以「近 24 小时」摘要显示。Codex 请求数按新增用量记录估算，范围限本机日志；缓存命中显示命中的输入 Token 数。仅返回余额的服务商会显示余额，额外用量可通过服务商实际提供的接口与字段配置。
+Codex 的本机近 24 小时用量显示在面板左下角。摘要显示 Token 总量和缓存命中率，悬停可查看请求数、输入与输出 Token。Token 数使用 K、M、B 缩写，缓存命中率为缓存输入 Token 除以总输入 Token。请求数按本机日志中的新增用量记录估算。OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
+
+在 **常规 → 额度显示 → 重置时间显示** 可选择「具体日期」（默认）或「天数倒计时」。倒计时在面板可见时更新，按剩余时间显示天、小时或分钟。到达重置时间后显示「重置时间已到」，倒计时本身不会发起额度查询。
 
 小部件在左下角显示本机 Antigravity 主会话的标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。面板可见、有 Antigravity 窗口且开启自动刷新时，只读查询本机 SQLite。已有统计时默认每两秒更新，可在「账户刷新」调为 2–60 秒。无数据时至少间隔十秒。关闭自动刷新后，点击 Antigravity 卡片的刷新图标会读取一次会话统计。关闭最后一个窗口后会话栏隐藏。速率按有有效耗时的请求计算。`~` 表示按模型参考容量计算，容量缺失时显示 `—`。参考 [GravityBox 的会话 HUD 指标说明](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD_ARCHITECTURE.md)。
 
@@ -42,6 +44,8 @@ Codex 查询优先使用 Plasma 进程继承的 HTTPS 代理。没有代理环�
 `0.3.42` 定向测试覆盖 Antigravity 本地服务未就绪时保留启动重试，以及检测到未登录时停止重试、清除旧额度并跳过额度接口。
 
 `0.3.43` 已在 CachyOS 的 Plasma 进程环境中验证 Codex 查询可通过系统代理返回两个额度窗口。定向测试覆盖已有代理、系统代理解析、直连和解析超时。
+
+`0.3.44` 已在 CachyOS 验证 Plasma 加载及 Codex 四项用量数据。定向测试覆盖日期与倒计时切换、重置时间边界、Token 缩写和缓存命中率。
 
 依赖 KDE Plasma 6（含 Plasma5Support 的 `executable` 数据引擎）和 Python 3。Codex 需要可运行的 `codex` 命令，或 CachyOS 上 ChatGPT 桌面应用随附的 `/usr/lib/chatgpt/resources/codex`。
 

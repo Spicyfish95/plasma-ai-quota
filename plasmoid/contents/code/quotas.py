@@ -237,7 +237,7 @@ CODEX_TOKEN_FIELDS = ("input_tokens", "output_tokens", "cached_input_tokens")
 
 
 def usage_rows(totals):
-    return [{**row(metric, value=f"{totals[metric]:,}"), "labelKey": True, "usage24h": True}
+    return [{**row(metric, value=f"{totals[metric]:,}"), "labelKey": True, "usage24h": True, "count": totals[metric]}
             for metric in USAGE_KEYS if metric in totals]
 
 

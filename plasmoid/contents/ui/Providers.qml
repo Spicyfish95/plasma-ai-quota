@@ -11,6 +11,8 @@ ColumnLayout {
     id: page
 
     property string cfg_apiRevision
+    property string cfg_apiRefreshRules: "{}"
+    readonly property var refreshRules: Backend.refreshRules(cfg_apiRefreshRules)
     property var entries: []
     property var selected: null
     property string pending: ""
@@ -176,7 +178,7 @@ ColumnLayout {
     }
 
     function showSavedNotice() {
-        notice = tr("Saved. Apply to refresh the widget now.", "已保存。点击应用即可刷新小部件。");
+        notice = tr("Saved. Apply to update the widget.", "已保存。点击应用即可更新小部件。");
     }
 
     Component.onCompleted: request("list")
@@ -277,11 +279,23 @@ ColumnLayout {
 
                 Component {
                     id: providerCell
-                    Controls.Label {
-                        text: cell.entry?.name || cell.entry?.id || ""
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
+                    ColumnLayout {
                         opacity: cell.entry?.enabled === false ? 0.55 : 1
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: cell.entry?.name || cell.entry?.id || ""
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                        }
+                        RefreshSettings {
+                            enabled: cell.entry?.enabled !== false
+                            label: page.tr("Auto", "自动")
+                            Accessible.name: (cell.entry?.name || "") + " " + label
+                            minutes: Backend.refreshMinutes(page.refreshRules[cell.entry?.id])
+                            onChanged: minutes => page.cfg_apiRefreshRules = JSON.stringify(
+                                Object.assign({}, page.refreshRules, {[cell.entry.id]: minutes}))
+                        }
                     }
                 }
                 Component {

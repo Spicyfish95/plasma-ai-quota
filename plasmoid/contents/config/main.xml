@@ -2,7 +2,10 @@
 <kcfg xmlns="http://www.kde.org/standards/kcfg/1.0">
     <kcfgfile name=""/>
     <group name="General">
-        <entry name="refreshMinutes" type="Int"><default>5</default><min>1</min><max>60</max></entry>
+        <entry name="codexRefreshMinutes" type="Int"><default>5</default><min>-60</min><max>60</max></entry>
+        <entry name="antigravityRefreshMinutes" type="Int"><default>5</default><min>-60</min><max>60</max></entry>
+        <entry name="antigravitySessionSeconds" type="Int"><default>2</default><min>2</min><max>60</max></entry>
+        <entry name="apiRefreshRules" type="String"><default>{}</default></entry>
         <entry name="quotaStyle" type="Int"><default>0</default></entry>
         <entry name="barDirection" type="Int"><default>0</default><min>0</min><max>1</max></entry>
         <entry name="ringDirection" type="Int"><default>0</default><min>0</min><max>1</max></entry>

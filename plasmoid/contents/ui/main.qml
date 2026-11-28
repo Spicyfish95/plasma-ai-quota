@@ -39,7 +39,8 @@ PlasmoidItem {
             config_invalid: tr("Check providers.json", "请检查 providers.json"),
             https_required: tr("The quota URL must use HTTPS", "额度接口必须使用 HTTPS"),
             key_missing: tr("Check the API key source", "请检查 API 密钥来源"),
-            no_quota: tr("No quota data returned", "接口未返回可用额度")
+            no_quota: tr("No quota data returned", "接口未返回可用额度"),
+            inactive: tr("No signed-in account or quota service detected", "未检测到已登录的账户或额度服务")
         })
     property var providers: []
     readonly property bool tabsMode: settings.providerDisplay === 1
@@ -81,13 +82,13 @@ PlasmoidItem {
     readonly property int lowQuotaThreshold: settings.lowQuotaThreshold
     readonly property color dangerColor: ProgressColor.normalize(settings.customWarningColor) || systemColors.warningAccent
     readonly property string measureLabel: showUsed ? tr("Used", "已用") : tr("Remaining", "剩余")
-    readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)
-    property bool pendingDiscovery: false
-    property var pendingAppIds: []
-    property bool pendingAntigravity: false
-    property bool queuedDiscovery: false
-    property var queuedAppIds: []
-    property var configIssues: []
+    readonly property var apiRefreshRules: Backend.refreshRules(settings.apiRefreshRules)
+    readonly property var automaticProviders: providers.filter(provider => refreshMinutes(provider.id) > 0
+        && !["inactive", "unauthorized", "codex_login", "codex_missing", "config_invalid", "https_required", "key_missing"].includes(provider.error))
+    property bool needsProviderList: true
+    property var pendingIds: []
+    property var lastRequests: ({})
+    property var manualCooldowns: ({})
     property string pendingCommand: ""
     property string globalError: ""
     property var sessionUsage: null
@@ -122,99 +123,111 @@ PlasmoidItem {
         return id === "codex" ? codexWindowOpen : id === "antigravity" ? antigravityWindowOpen : true;
     }
 
-    function refresh(discover, appIds = []) {
-        if (pendingCommand.length > 0) {
-            queuedDiscovery = queuedDiscovery || discover;
-            queuedAppIds = [...new Set(queuedAppIds.concat(appIds))];
+    function refreshMinutes(id) {
+        return Backend.refreshMinutes(id === "codex" ? settings.codexRefreshMinutes
+            : id === "antigravity" ? settings.antigravityRefreshMinutes : apiRefreshRules[id.slice(4)]);
+    }
+
+    function refresh(ids) {
+        const args = ids.length ? ["--active", JSON.stringify(ids)] : ["--list-only"];
+        const requests = Object.assign({}, lastRequests);
+        const now = Date.now();
+        for (const id of ids)
+            requests[id] = now;
+        lastRequests = requests;
+        pendingIds = ids;
+        pendingCommand = Backend.command(Qt.resolvedUrl("../code/quotas.py"), args);
+        runner.connectSource(pendingCommand);
+    }
+
+    function refreshIfDue() {
+        if (pendingCommand)
+            return;
+        if (needsProviderList) {
+            needsProviderList = false;
+            refresh([]);
             return;
         }
-        const args = [];
-        if (!codexWindowOpen)
-            args.push("--no-codex");
-        if (!antigravityWindowOpen)
-            args.push("--no-antigravity");
-        let includesAntigravity = antigravityWindowOpen;
-        if (!discover) {
-            const ids = (appIds.length ? appIds : activeIds).filter(id => providerIsOpen(id));
-            if (ids.length === 0)
-                return;
-            args.push("--active", JSON.stringify(ids));
-            includesAntigravity = ids.includes("antigravity");
+        const now = Date.now();
+        const ids = automaticProviders.filter(provider => {
+            const id = provider.id;
+            if (!providerIsOpen(id) || manualCooldowns[id])
+                return false;
+            if (id === "antigravity" && antigravityStarting && antigravityRetryIndex > 0) {
+                const delay = antigravityRetryDelays[antigravityRetryIndex - 1];
+                return now >= lastRequests[id] + delay;
+            }
+            return now >= (lastRequests[id] || 0) + refreshMinutes(id) * 60000;
+        }).map(provider => provider.id);
+        if (ids.length)
+            refresh(ids);
+    }
+
+    function requestManualRefresh(id) {
+        if (pendingCommand || manualCooldowns[id] || !providerIsOpen(id))
+            return;
+        if (id === "antigravity") {
+            antigravityStarting = false;
+            if (refreshMinutes(id) < 0)
+                readSessionUsage();
         }
-        pendingCommand = Backend.command(Qt.resolvedUrl("../code/quotas.py"), args);
-        pendingDiscovery = discover;
-        pendingAppIds = appIds;
-        pendingAntigravity = includesAntigravity;
-        runner.connectSource(pendingCommand);
+        manualCooldowns = Object.assign({}, manualCooldowns, {[id]: Date.now() + 3000});
+        refresh([id]);
     }
 
     function finish(source) {
         runner.disconnectSource(source);
         pendingCommand = "";
-        if (queuedDiscovery || queuedAppIds.length)
-            refreshQueued.restart();
+        pendingIds = [];
     }
 
-    function applySnapshot(result, discovery, appIds, includesAntigravity) {
-        if (antigravityStarting && antigravityWindowOpen && includesAntigravity) {
+    function applySnapshot(result, ids) {
+        if (!ids.length) {
+            globalError = labels[result.configError] || "";
+            if (!result.configError) {
+                providers = providers.filter(provider => !provider.id.startsWith("api:")).concat(result.providers);
+                lastRequests = Object.fromEntries(Object.entries(lastRequests).filter(([id]) => !id.startsWith("api:")));
+            }
+            return;
+        }
+        if (antigravityStarting && antigravityWindowOpen && refreshMinutes("antigravity") > 0 && ids.includes("antigravity")) {
             const antigravity = result.providers.find(provider => provider.id === "antigravity");
-            const waiting = !antigravity || ["antigravity_unavailable", "no_quota", "timeout"].includes(antigravity.error);
+            const waiting = !antigravity || ["inactive", "antigravity_unavailable", "no_quota", "timeout"].includes(antigravity.error);
             if (waiting && antigravityRetryIndex < antigravityRetryDelays.length) {
-                antigravityStartupRetry.interval = antigravityRetryDelays[antigravityRetryIndex++];
-                antigravityStartupRetry.restart();
+                antigravityRetryIndex++;
+                lastRequests = Object.assign({}, lastRequests, {antigravity: Date.now()});
                 result.providers = result.providers.filter(provider => provider.id !== "antigravity");
             } else {
                 antigravityStarting = false;
-                antigravityStartupRetry.stop();
-            }
-        }
-        const previous = Object.create(null);
-        for (const provider of providers)
-            previous[provider.id] = provider;
-        const entries = appIds.length ? providers.filter(provider => !appIds.includes(provider.id)) : [];
-        for (const provider of result.providers) {
-            if (!providerIsOpen(provider.id))
-                continue;
-            const older = previous[provider.id];
-            if (provider.error && older && older.rows.length > 0) {
-                provider.rows = older.rows;
-                provider.timestamp = older.timestamp;
-                provider.stale = true;
-            }
-            entries.push(provider);
-        }
-        if (result.configError && !appIds.length) {
-            for (const provider of providers) {
-                if (provider.id.startsWith("api:"))
-                    entries.push(Object.assign({}, provider, {
-                        stale: true,
-                        error: result.configError
-                    }));
             }
         }
         const readings = Object.create(null);
-        for (const provider of providers) {
-            provider.rows.forEach((metric, index) => {
+        const results = new Map(result.providers.map(provider => [provider.id, provider]));
+        for (const previous of providers) {
+            previous.rows.forEach((metric, index) => {
                 if (metric.remaining !== null)
-                    readings[metricKey(provider, metric, index)] = metric.remaining;
+                    readings[metricKey(previous, metric, index)] = metric.remaining;
             });
         }
         previousReadings = readings;
-        providers = entries;
-        if (appIds.length)
-            return;
-        if (discovery)
-            configIssues = result.configIssues || [];
-        else if (result.configIssues?.length)
-            configIssues = configIssues.concat(result.configIssues);
-        globalError = labels[result.configError] || configIssues.map(issue => issue.name + " · " + (labels[issue.error] || issue.error)).join("\n");
+        providers = providers.map(previous => {
+            const provider = results.get(previous.id);
+            if (!provider || !providerIsOpen(previous.id))
+                return previous;
+            if (provider.error && previous.rows.length)
+                return Object.assign({}, provider, {rows: previous.rows, timestamp: previous.timestamp, stale: true});
+            return provider;
+        });
+        globalError = labels[result.configError] || "";
     }
 
-    function markUnavailable() {
-        providers = providers.map(provider => Object.assign({}, provider, {
-                stale: provider.rows.length > 0
-            }));
-        globalError = tr("Could not refresh quotas", "暂时无法刷新额度");
+    function markUnavailable(ids) {
+        if (ids.length) {
+            applySnapshot({providers: providers.filter(provider => ids.includes(provider.id))
+                .map(provider => ({id: provider.id, name: provider.name, rows: [], timestamp: 0, error: "timeout"}))}, ids);
+        } else {
+            globalError = tr("Could not load providers", "暂时无法读取服务商配置");
+        }
     }
 
     function rowLabel(metric) {
@@ -317,69 +330,58 @@ PlasmoidItem {
         settings.providerOrder = JSON.stringify(stored.map(id => visible.has(id) ? visibleIds[index++] : id));
     }
 
-    Component.onCompleted: refresh(true)
-
     onCodexWindowOpenChanged: updateWindowProvider("codex", codexWindowOpen)
     onAntigravityWindowOpenChanged: {
-        antigravityStartupRetry.stop();
         antigravityRetryIndex = 0;
         antigravityStarting = antigravityWindowOpen;
-        if (!antigravityWindowOpen)
-            queuedAppIds = queuedAppIds.filter(id => id !== "antigravity");
+        if (!antigravityWindowOpen) {
+            sessionUsage = null;
+            sessionReader.disconnectSource(sessionCommand);
+        }
         updateWindowProvider("antigravity", antigravityWindowOpen);
     }
 
     function updateWindowProvider(id, open) {
-        if (open)
-            refresh(false, [id]);
-        else
+        lastRequests = Object.assign({}, lastRequests, {[id]: 0});
+        if (open) {
+            providers = providers.concat({id, name: id === "codex" ? "Codex" : "Antigravity", rows: [], timestamp: 0});
+        } else {
             providers = providers.filter(provider => provider.id !== id);
+        }
     }
 
     Connections {
         target: root.settings
         function onApiRevisionChanged() {
-            root.providers = root.providers.filter(provider => !provider.id.startsWith("api:"));
-            refreshAfterCommand.restart();
+            root.needsProviderList = true;
+        }
+        function onAntigravityRefreshMinutesChanged() {
+            if (root.refreshMinutes("antigravity") < 0)
+                root.antigravityStarting = false;
         }
     }
 
     Timer {
-        id: refreshQueued
-        interval: 100
-        onTriggered: {
-            const discover = root.queuedDiscovery;
-            const appIds = root.queuedAppIds;
-            root.queuedDiscovery = false;
-            root.queuedAppIds = [];
-            root.refresh(discover, discover ? [] : appIds);
-        }
-    }
-
-    Timer {
-        id: refreshAfterCommand
-        interval: 100
-        onTriggered: root.refresh(true)
-    }
-
-    Timer {
-        id: antigravityStartupRetry
-        onTriggered: root.refresh(false, ["antigravity"])
-    }
-
-    Timer {
-        interval: Math.max(1, root.settings.refreshMinutes) * 60000
-        running: root.activeIds.length > 0 && !root.pendingCommand
+        interval: 1000
         repeat: true
-        onTriggered: root.refresh(false)
+        running: root.needsProviderList || (!root.pendingCommand && root.automaticProviders.length > 0)
+            || Object.keys(root.manualCooldowns).length > 0
+        onTriggered: {
+            const now = Date.now();
+            const cooldowns = Object.entries(root.manualCooldowns);
+            if (cooldowns.some(([, deadline]) => deadline <= now))
+                root.manualCooldowns = Object.fromEntries(cooldowns.filter(([, deadline]) => deadline > now));
+            root.refreshIfDue();
+        }
     }
 
     Timer {
         interval: 45000
         running: root.pendingCommand.length > 0
         onTriggered: {
+            const ids = root.pendingIds;
             root.finish(root.pendingCommand);
-            root.markUnavailable();
+            root.markUnavailable(ids);
         }
     }
 
@@ -389,16 +391,14 @@ PlasmoidItem {
         onNewData: (source, data) => {
             if (source !== root.pendingCommand || data["exit code"] === undefined)
                 return;
-            const discovery = root.pendingDiscovery;
-            const appIds = root.pendingAppIds;
-            const includesAntigravity = root.pendingAntigravity;
+            const ids = root.pendingIds;
             root.finish(source);
             try {
                 if (Number(data["exit code"]) !== 0)
                     throw new Error();
-                root.applySnapshot(JSON.parse(data.stdout), discovery, appIds, includesAntigravity);
+                root.applySnapshot(JSON.parse(data.stdout), ids);
             } catch (error) {
-                root.markUnavailable();
+                root.markUnavailable(ids);
             }
         }
     }
@@ -463,6 +463,11 @@ PlasmoidItem {
         }
     }
 
+    function readSessionUsage() {
+        if (!sessionReader.connectedSources.includes(sessionCommand))
+            sessionReader.connectSource(sessionCommand);
+    }
+
     compactRepresentation: PlasmaComponents.ToolButton {
         icon.name: "view-statistics"
         text: root.titleText
@@ -480,20 +485,15 @@ PlasmoidItem {
         radius: Kirigami.Units.cornerRadius
 
         Timer {
-            running: panel.visible && root.antigravityWindowOpen
-            interval: root.sessionUsage ? 2000 : 10000
+            running: panel.visible && root.antigravityWindowOpen && root.refreshMinutes("antigravity") > 0
+            interval: Math.max(root.settings.antigravitySessionSeconds, root.sessionUsage ? 2 : 10) * 1000
             triggeredOnStart: true
             repeat: true
             onRunningChanged: {
-                if (!running) {
-                    root.sessionUsage = null;
+                if (!running)
                     sessionReader.disconnectSource(root.sessionCommand);
-                }
             }
-            onTriggered: {
-                if (running && !sessionReader.connectedSources.includes(root.sessionCommand))
-                    sessionReader.connectSource(root.sessionCommand);
-            }
+            onTriggered: if (running) root.readSessionUsage()
         }
 
         ColumnLayout {
@@ -540,16 +540,6 @@ PlasmoidItem {
                     text: root.tr("Settings", "设置")
                     display: PlasmaComponents.ToolButton.IconOnly
                     onClicked: Plasmoid.internalAction("configure").trigger()
-                    PlasmaComponents.ToolTip.text: text
-                    PlasmaComponents.ToolTip.visible: hovered
-                }
-                PlasmaComponents.ToolButton {
-                    icon.name: "view-refresh"
-                    icon.color: root.panelForeground
-                    text: root.tr("Refresh", "刷新")
-                    display: PlasmaComponents.ToolButton.IconOnly
-                    enabled: !root.pendingCommand
-                    onClicked: root.refresh(true)
                     PlasmaComponents.ToolTip.text: text
                     PlasmaComponents.ToolTip.visible: hovered
                 }
@@ -622,7 +612,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         Layout.margins: Kirigami.Units.smallSpacing
                         visible: root.globalError.length > 0 || root.providers.length === 0
-                        text: root.globalError || (root.pendingCommand ? root.tr("Reading quotas…", "正在读取额度…") : root.tr("Enable a signed-in Codex or Antigravity account, or add an API provider in settings.", "在设置中启用已登录的 Codex 或 Antigravity，或添加 API 服务商。"))
+                        text: root.globalError || (root.pendingCommand ? root.tr("Loading providers…", "正在读取服务商…") : root.tr("Open Codex or Antigravity, or add an API provider in settings.", "打开 Codex 或 Antigravity，或在设置中添加 API 服务商。"))
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: root.panelForeground
@@ -843,14 +833,12 @@ PlasmoidItem {
                                     spacing: Kirigami.Units.smallSpacing
 
                                     RowLayout {
-                                        visible: !root.tabsMode || !!card.provider.stale
                                         Layout.fillWidth: true
                                         Layout.minimumHeight: root.tabsMode ? 0 : Math.max(Kirigami.Units.gridUnit * 1.6, grip.implicitHeight)
                                         Layout.rightMargin: !root.tabsMode && root.visibleProviders.length > 1 ? grip.implicitWidth + Kirigami.Units.smallSpacing : 0
 
                                         PlasmaComponents.Label {
                                             visible: !root.tabsMode
-                                            Layout.fillWidth: true
                                             font.bold: true
                                             text: card.provider.name
                                             color: root.cardInk
@@ -858,6 +846,18 @@ PlasmoidItem {
                                             elide: Text.ElideRight
                                             Layout.minimumWidth: 0
                                         }
+                                        Item { Layout.fillWidth: true; visible: root.tabsMode }
+                                        PlasmaComponents.ToolButton {
+                                            icon.name: "view-refresh"
+                                            icon.color: root.cardInk
+                                            text: root.tr("Refresh ", "刷新 ") + card.provider.name
+                                            display: PlasmaComponents.ToolButton.IconOnly
+                                            enabled: !root.pendingCommand && !root.manualCooldowns[card.provider.id]
+                                            onClicked: root.requestManualRefresh(card.provider.id)
+                                            PlasmaComponents.ToolTip.text: text
+                                            PlasmaComponents.ToolTip.visible: hovered
+                                        }
+                                        Item { Layout.fillWidth: true; visible: !root.tabsMode }
                                         PlasmaComponents.Label {
                                             visible: !!card.provider.stale
                                             color: root.cardInk
@@ -881,6 +881,16 @@ PlasmoidItem {
                                         textFormat: Text.PlainText
                                         wrapMode: Text.Wrap
                                         opacity: 0.78
+                                    }
+
+                                    PlasmaComponents.Label {
+                                        Layout.fillWidth: true
+                                        visible: !card.provider.error && !card.provider.rows.length
+                                        color: root.cardInk
+                                        text: root.pendingIds.includes(card.provider.id) ? root.tr("Reading quotas…", "正在读取额度…")
+                                            : root.refreshMinutes(card.provider.id) > 0 ? root.tr("Waiting for quota data", "等待额度数据")
+                                            : root.tr("Click refresh to read quotas", "点击刷新查询额度")
+                                        wrapMode: Text.Wrap
                                     }
 
                                     ColumnLayout {

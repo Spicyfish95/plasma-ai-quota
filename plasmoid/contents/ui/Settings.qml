@@ -14,7 +14,9 @@ Controls.ScrollView {
     signal configurationChanged()
 
     readonly property bool chinese: Qt.locale().name.startsWith("zh")
-    property alias cfg_refreshMinutes: interval.value
+    property int cfg_codexRefreshMinutes: 5
+    property int cfg_antigravityRefreshMinutes: 5
+    property alias cfg_antigravitySessionSeconds: sessionInterval.value
     property int cfg_quotaStyle: 0
     property alias cfg_barThickness: barThickness.value
     property alias cfg_ringThickness: ringThickness.value
@@ -70,13 +72,24 @@ Controls.ScrollView {
         Kirigami.Heading {
             Layout.topMargin: page.inset
             level: 2
-            text: page.tr("Refresh", "刷新设置")
+            text: page.tr("Account refresh", "账户刷新")
+        }
+        RefreshSettings {
+            label: page.tr("Automatically refresh Codex", "自动刷新 Codex")
+            minutes: page.cfg_codexRefreshMinutes
+            onChanged: minutes => page.cfg_codexRefreshMinutes = minutes
+        }
+        RefreshSettings {
+            label: page.tr("Automatically refresh Antigravity", "自动刷新 Antigravity")
+            minutes: page.cfg_antigravityRefreshMinutes
+            onChanged: minutes => page.cfg_antigravityRefreshMinutes = minutes
         }
         RowLayout {
-            Controls.Label { text: page.tr("Interval (minutes)", "刷新间隔（分钟）") }
+            enabled: page.cfg_antigravityRefreshMinutes > 0
+            Controls.Label { text: page.tr("Antigravity session interval (seconds)", "Antigravity 会话统计间隔（秒）") }
             Controls.SpinBox {
-                id: interval
-                from: 1
+                id: sessionInterval
+                from: 2
                 to: 60
                 editable: true
             }

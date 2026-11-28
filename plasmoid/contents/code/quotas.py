@@ -631,7 +631,8 @@ def main():
     parser.add_argument("--config", type=Path, default=config_home / "plasma-ai-quota" / "providers.json")
     parser.add_argument("--no-codex", action="store_true")
     parser.add_argument("--no-antigravity", action="store_true")
-    parser.add_argument("--active", help="JSON array of provider IDs for scheduled refresh")
+    parser.add_argument("--active", help="JSON array of provider IDs to refresh")
+    parser.add_argument("--list-only", action="store_true", help="List enabled API providers without querying them")
     args = parser.parse_args()
     signal.alarm(35)
     tasks = []
@@ -644,12 +645,12 @@ def main():
         if not isinstance(selected, list) or any(not isinstance(identity, str) for identity in selected):
             parser.error("--active must be a JSON array of provider IDs")
         active = set(selected)
-    if not args.no_codex and (active is None or "codex" in active):
+    if not args.list_only and not args.no_codex and (active is None or "codex" in active):
         tasks.append(("codex", "Codex", codex_usage))
-    if not args.no_antigravity and (active is None or "antigravity" in active):
+    if not args.list_only and not args.no_antigravity and (active is None or "antigravity" in active):
         tasks.append(("antigravity", "Antigravity", antigravity_usage))
     config_error = ""
-    config_issues = []
+    result = []
     try:
         for provider in load_providers(args.config):
             if provider.get("enabled", True) is False:
@@ -658,6 +659,9 @@ def main():
             if active is not None and identity not in active:
                 continue
             name = text(provider.get("name")) or provider["id"]
+            if args.list_only:
+                result.append({"id": identity, "name": name, "rows": [], "timestamp": 0})
+                continue
             try:
                 api_url(provider)
                 key = provider_key(provider, args.config.parent)
@@ -666,17 +670,16 @@ def main():
                 if provider.get("type", "custom") == "custom" and not provider.get("metrics"):
                     raise QuotaError("config_invalid")
             except QuotaError as error:
-                config_issues.append({"name": name, "error": str(error)})
+                result.append({"id": identity, "name": name, "rows": [], "timestamp": 0, "error": str(error)})
                 continue
             tasks.append((identity, name, lambda entry=provider, token=key: api_usage(entry, token)))
     except QuotaError as error:
         config_error = str(error)
-    result = []
     if tasks:
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
             pending = [executor.submit(snapshot, *task) for task in tasks]
-            result = [provider for future in pending if (provider := future.result()).get("error") != "inactive"]
-    print(json.dumps({"providers": result, "configError": config_error, "configIssues": config_issues},
+            result.extend(future.result() for future in pending)
+    print(json.dumps({"providers": result, "configError": config_error},
                      ensure_ascii=True, allow_nan=False))
 
 

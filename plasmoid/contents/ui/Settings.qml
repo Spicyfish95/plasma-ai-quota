@@ -18,6 +18,10 @@ Controls.ScrollView {
     property alias cfg_showCodex: codex.checked
     property alias cfg_showAntigravity: antigravity.checked
     property int cfg_quotaStyle: 0
+    property alias cfg_barThickness: barThickness.value
+    property alias cfg_ringThickness: ringThickness.value
+    property alias cfg_markerThickness: markerThickness.value
+    property alias cfg_dialDiameter: dialDiameter.value
     property alias cfg_barDirection: barDirection.currentIndex
     property alias cfg_ringDirection: ringDirection.currentIndex
     property alias cfg_panelBackgroundColor: panelBackground.tint
@@ -115,6 +119,34 @@ Controls.ScrollView {
                     : ["Progress bar", "Circular", "Water level"]
                 currentIndex: page.cfg_quotaStyle === 1 || page.cfg_quotaStyle === 2 ? page.cfg_quotaStyle : 0
                 onActivated: index => page.cfg_quotaStyle = index
+            }
+            Controls.Label { text: page.tr("Bar thickness (px)", "条形粗细（像素）") }
+            Controls.SpinBox {
+                id: barThickness
+                from: 2
+                to: 20
+                editable: true
+            }
+            Controls.Label { text: page.tr("Ring thickness (px)", "圆环粗细（像素）") }
+            Controls.SpinBox {
+                id: ringThickness
+                from: 2
+                to: 14
+                editable: true
+            }
+            Controls.Label { text: page.tr("Threshold marker width (px)", "阈值标记粗细（像素）") }
+            Controls.SpinBox {
+                id: markerThickness
+                from: 1
+                to: 10
+                editable: true
+            }
+            Controls.Label { text: page.tr("Ring and water diameter (px)", "圆环／水位图直径（像素）") }
+            Controls.SpinBox {
+                id: dialDiameter
+                from: 52
+                to: 120
+                editable: true
             }
             Controls.Label { text: page.tr("Bar depletion direction", "条形减少方向") }
             Controls.ComboBox {

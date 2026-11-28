@@ -6,7 +6,8 @@ Canvas {
 
     required property int style
     required property real percent
-    property real ringThickness: Math.round(Kirigami.Units.gridUnit * 0.45)
+    required property real ringThickness
+    required property real markerThickness
     readonly property real strokeWidth: style === 1 ? ringThickness : 3
     property real phase: 0
     property color accent: Kirigami.Theme.highlightColor
@@ -17,6 +18,7 @@ Canvas {
 
     onStyleChanged: requestPaint()
     onStrokeWidthChanged: requestPaint()
+    onMarkerThicknessChanged: requestPaint()
     onPercentChanged: requestPaint()
     onPhaseChanged: requestPaint()
     onAccentChanged: requestPaint()
@@ -74,7 +76,7 @@ Canvas {
         context.moveTo(centerX + (radius - halfStroke) * Math.cos(angle), centerY + (radius - halfStroke) * Math.sin(angle));
         context.lineTo(centerX + (radius + halfStroke) * Math.cos(angle), centerY + (radius + halfStroke) * Math.sin(angle));
         context.strokeStyle = markerColor;
-        context.lineWidth = 3;
+        context.lineWidth = markerThickness;
         context.stroke();
     }
 

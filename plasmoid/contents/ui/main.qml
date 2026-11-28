@@ -65,7 +65,6 @@ PlasmoidItem {
     readonly property color panelTint: ProgressColor.normalize(settings.panelBackgroundColor) || "#ffffff"
     readonly property real panelOpacity: settings.panelBackgroundEffect === 0 ? 1 : settings.panelBackgroundOpacity / 100
     readonly property bool frostedBackground: panelOpacity < 1 && (settings.panelBackgroundEffect === 2 || settings.cardBackgroundEffect === 2)
-    readonly property real progressThickness: Math.round(Kirigami.Units.gridUnit * 0.45)
     readonly property color panelForeground: Kirigami.ColorUtils.brightnessForColor(panelTint) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property color cardTint: ProgressColor.normalize(settings.cardBackgroundColor) || "#ffffff"
     readonly property real cardOpacity: settings.cardBackgroundEffect === 0 ? 1 : settings.cardBackgroundOpacity / 100
@@ -725,7 +724,9 @@ PlasmoidItem {
                                         readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
                                         readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
                                         readonly property real metricPadding: Kirigami.Units.smallSpacing * 2
-                                        readonly property real minimumMetricWidth: Kirigami.Units.gridUnit * (root.circularStyle ? 7.5 : 7) + 2 * metricPadding
+                                        readonly property real minimumMetricWidth: (root.circularStyle
+                                            ? root.settings.dialDiameter + Kirigami.Units.gridUnit * 4.5
+                                            : Kirigami.Units.gridUnit * 7) + 2 * metricPadding
                                         readonly property int columnsThatFit: Math.max(1, Math.floor((card.width - 2 * details.anchors.margins + columnSpacing) / (minimumMetricWidth + columnSpacing)))
                                         readonly property var groups: root.metricGroups(card.provider.rows)
                                         readonly property bool grouped: groups.some(group => group.name.length > 0)
@@ -796,7 +797,6 @@ PlasmoidItem {
                                             readonly property string resetText: metric.reset === null
                                                 ? root.tr("No reset information", "无重置信息")
                                                 : root.tr("Reset ", "重置于 ") + Qt.formatDateTime(new Date(metric.reset * 1000), "MM-dd HH:mm")
-                                            readonly property real dialSize: Math.round(Kirigami.Units.gridUnit * 3.15)
                                             readonly property real targetPercent: hasQuota ? root.gaugeValue(metric) : 0
                                             property real displayedPercent: 0
                                             property bool ready: false
@@ -844,10 +844,11 @@ PlasmoidItem {
                                                     QuotaGraphic {
                                                         id: dial
                                                         visible: metricItem.circular
-                                                        Layout.preferredWidth: metricItem.dialSize
-                                                        Layout.preferredHeight: metricItem.dialSize
+                                                        Layout.preferredWidth: root.settings.dialDiameter
+                                                        Layout.preferredHeight: root.settings.dialDiameter
                                                         style: root.quotaStyle
-                                                        ringThickness: root.progressThickness
+                                                        ringThickness: root.settings.ringThickness
+                                                        markerThickness: root.settings.markerThickness
                                                         percent: metricItem.displayedPercent
                                                         accent: metricItem.fillColor
                                                         foreground: metricItem.ink
@@ -953,7 +954,7 @@ PlasmoidItem {
 
                                                 Rectangle {
                                                     Layout.fillWidth: true
-                                                    Layout.preferredHeight: root.progressThickness
+                                                    Layout.preferredHeight: root.settings.barThickness
                                                     visible: metricItem.quotaCard && !metricItem.circular
                                                     radius: height / 2
                                                     color: Qt.alpha(metricItem.ink, 0.18)
@@ -968,7 +969,7 @@ PlasmoidItem {
                                                     }
                                                     Rectangle {
                                                         visible: root.lowQuotaThreshold > 0
-                                                        width: 3
+                                                        width: root.settings.markerThickness
                                                         height: parent.height
                                                         x: (parent.width - width) * (root.barClearsFromLeft
                                                             ? 1 - metricItem.thresholdPercent / 100 : metricItem.thresholdPercent / 100)

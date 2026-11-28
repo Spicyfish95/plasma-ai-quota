@@ -62,6 +62,11 @@ PlasmoidItem {
     property var previousReadings: Object.create(null)
     readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || systemColors.progressAccent
     readonly property color panelInk: "#222222"
+    readonly property color panelTint: ProgressColor.normalize(settings.panelBackgroundColor) || "#ffffff"
+    readonly property bool frostedPanel: settings.panelBackgroundEffect === 2
+    readonly property real panelOpacity: settings.panelBackgroundEffect === 0 ? 1 : settings.panelBackgroundOpacity / 100
+    readonly property color panelForeground: Kirigami.ColorUtils.brightnessForColor(panelTint) === Kirigami.ColorUtils.Dark ? "white" : panelInk
+    readonly property bool barClearsFromLeft: settings.barDirection === 0
     SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
     readonly property int lowQuotaThreshold: settings.lowQuotaThreshold
@@ -77,7 +82,7 @@ PlasmoidItem {
 
     Plasmoid.title: titleText
     Plasmoid.icon: "view-statistics"
-    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
+    Plasmoid.backgroundHints: frostedPanel ? PlasmaCore.Types.StandardBackground : PlasmaCore.Types.NoBackground
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Planar ? fullRepresentation : compactRepresentation
     toolTipMainText: titleText
     toolTipSubText: tr("Provider balances and reset times", "服务商余额与重置时间")
@@ -332,7 +337,7 @@ PlasmoidItem {
         Layout.minimumHeight: Kirigami.Units.gridUnit * 9
         Layout.preferredWidth: Kirigami.Units.gridUnit * (root.horizontalCards ? 33 : 19)
         Layout.preferredHeight: Kirigami.Units.gridUnit * 21
-        color: "white"
+        color: Qt.alpha(root.panelTint, root.panelOpacity)
         radius: Kirigami.Units.cornerRadius
 
         ColumnLayout {
@@ -349,7 +354,7 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     level: 2
                     text: root.titleText
-                    color: root.panelInk
+                    color: root.panelForeground
                 }
                 PlasmaComponents.BusyIndicator {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
@@ -359,7 +364,7 @@ PlasmoidItem {
                 }
                 PlasmaComponents.ToolButton {
                     icon.name: "configure"
-                    icon.color: root.panelInk
+                    icon.color: root.panelForeground
                     text: root.tr("Settings", "设置")
                     display: PlasmaComponents.ToolButton.IconOnly
                     onClicked: Plasmoid.internalAction("configure").trigger()
@@ -368,7 +373,7 @@ PlasmoidItem {
                 }
                 PlasmaComponents.ToolButton {
                     icon.name: "view-refresh"
-                    icon.color: root.panelInk
+                    icon.color: root.panelForeground
                     text: root.tr("Refresh", "刷新")
                     display: PlasmaComponents.ToolButton.IconOnly
                     enabled: !root.pendingCommand
@@ -401,7 +406,7 @@ PlasmoidItem {
                         Accessible.name: providerName
                         contentItem: PlasmaComponents.Label {
                             text: providerTab.providerName
-                            color: root.panelInk
+                            color: providerTab.checked || providerTab.hovered ? root.panelInk : root.panelForeground
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             horizontalAlignment: Text.AlignHCenter
@@ -440,7 +445,7 @@ PlasmoidItem {
                         text: root.globalError || (root.pendingCommand ? root.tr("Reading quotas…", "正在读取额度…") : root.tr("Enable a signed-in Codex or Antigravity account, or add an API provider in settings.", "在设置中启用已登录的 Codex 或 Antigravity，或添加 API 服务商。"))
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        color: root.panelInk
+                        color: root.panelForeground
                     }
 
                     GridLayout {
@@ -783,7 +788,7 @@ PlasmoidItem {
                                             implicitHeight: metricDetails.implicitHeight + 2 * padding
                                             color: whiteCard ? "white" : "transparent"
                                             radius: Kirigami.Units.cornerRadius
-                                            border.width: whiteCard ? 1 : 0
+                                            border.width: whiteCard && !card.provider.id.startsWith("api:") ? 1 : 0
                                             border.color: "#e2e5ea"
                                             shadow.size: whiteCard ? Kirigami.Units.smallSpacing : 0
                                             shadow.yOffset: 1
@@ -823,6 +828,8 @@ PlasmoidItem {
                                                         percent: metricItem.displayedPercent
                                                         accent: metricItem.fillColor
                                                         foreground: metricItem.ink
+                                                        waterBorder: systemColors.progressAccent
+                                                        clockwise: root.settings.ringDirection === 0
                                                         threshold: root.lowQuotaThreshold > 0 ? metricItem.thresholdPercent : -1
                                                         markerColor: root.dangerColor
                                                         Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
@@ -931,7 +938,7 @@ PlasmoidItem {
                                                     Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
 
                                                     Rectangle {
-                                                        anchors.right: parent.right
+                                                        x: root.barClearsFromLeft ? parent.width - width : 0
                                                         width: parent.width * metricItem.displayedPercent / 100
                                                         height: parent.height
                                                         radius: Math.min(width, height) / 2
@@ -941,7 +948,8 @@ PlasmoidItem {
                                                         visible: root.lowQuotaThreshold > 0
                                                         width: 4
                                                         height: parent.height
-                                                        x: (parent.width - width) * (1 - metricItem.thresholdPercent / 100)
+                                                        x: (parent.width - width) * (root.barClearsFromLeft
+                                                            ? 1 - metricItem.thresholdPercent / 100 : metricItem.thresholdPercent / 100)
                                                         radius: width / 2
                                                         border.width: 1
                                                         border.color: "white"
@@ -1029,7 +1037,7 @@ PlasmoidItem {
                 horizontalAlignment: Text.AlignRight
                 visible: root.lastUpdate.getTime() > 0
                 text: root.tr("Last updated ", "最近更新 ") + Qt.formatTime(root.lastUpdate, "HH:mm:ss")
-                color: root.panelInk
+                color: root.panelForeground
                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                 opacity: 0.68
             }

@@ -9,6 +9,8 @@ Canvas {
     property real phase: 0
     property color accent: Kirigami.Theme.highlightColor
     property color foreground: Kirigami.Theme.textColor
+    property color waterBorder: Kirigami.Theme.highlightColor
+    property bool clockwise: true
     property real threshold: -1
     property color markerColor: Kirigami.Theme.negativeTextColor
 
@@ -17,6 +19,8 @@ Canvas {
     onPhaseChanged: requestPaint()
     onAccentChanged: requestPaint()
     onForegroundChanged: requestPaint()
+    onWaterBorderChanged: requestPaint()
+    onClockwiseChanged: requestPaint()
     onThresholdChanged: requestPaint()
     onMarkerColorChanged: requestPaint()
     onWidthChanged: requestPaint()
@@ -42,12 +46,19 @@ Canvas {
         const start = -Math.PI / 2;
         context.lineWidth = 3;
         context.lineCap = "round";
-        context.strokeStyle = Qt.alpha(foreground, 0.18);
+        if (style === 2 && percent > 0)
+            drawWater(context, centerX, centerY, radius);
+        context.strokeStyle = style === 2 ? waterBorder : Qt.alpha(foreground, 0.18);
         context.beginPath();
         context.arc(centerX, centerY, radius, 0, 2 * Math.PI);
         context.stroke();
-        if (percent > 0)
-            drawFill(context, centerX, centerY, radius, start);
+        if (style === 1 && percent > 0) {
+            const sweep = 2 * Math.PI * percent / 100;
+            context.strokeStyle = accent;
+            context.beginPath();
+            context.arc(centerX, centerY, radius, start, start + (clockwise ? -sweep : sweep), clockwise);
+            context.stroke();
+        }
         if (threshold >= 0)
             drawThreshold(context, centerX, centerY, radius, start);
     }
@@ -56,20 +67,21 @@ Canvas {
         context.lineCap = "butt";
         context.beginPath();
         if (style === 1) {
-            const angle = start - 2 * Math.PI * threshold / 100;
+            const angle = start + (clockwise ? -1 : 1) * 2 * Math.PI * threshold / 100;
             context.moveTo(centerX + (radius - 3) * Math.cos(angle), centerY + (radius - 3) * Math.sin(angle));
             context.lineTo(centerX + (radius + 2) * Math.cos(angle), centerY + (radius + 2) * Math.sin(angle));
         } else {
-            const innerRadius = radius - 3;
-            const limit = innerRadius * 0.9;
+            const limit = radius - 1;
             const offset = Math.max(-limit, Math.min(limit, waterOffset(radius, threshold)));
-            const halfWidth = Math.min(radius * 0.4, Math.sqrt(innerRadius * innerRadius - offset * offset));
+            const halfWidth = Math.sqrt(radius * radius - offset * offset);
             context.moveTo(centerX - halfWidth, centerY + offset);
             context.lineTo(centerX + halfWidth, centerY + offset);
         }
-        context.strokeStyle = "white";
-        context.lineWidth = 4;
-        context.stroke();
+        if (style === 1) {
+            context.strokeStyle = "white";
+            context.lineWidth = 4;
+            context.stroke();
+        }
         context.strokeStyle = markerColor;
         context.lineWidth = 2;
         context.stroke();
@@ -79,18 +91,10 @@ Canvas {
         return radius * (1 - 2 * value / 100);
     }
 
-    function drawFill(context, centerX, centerY, radius, start) {
-        if (style === 1) {
-            context.strokeStyle = accent;
-            context.beginPath();
-            const sweep = 2 * Math.PI * percent / 100;
-            context.arc(centerX, centerY, radius, start - sweep, start);
-            context.stroke();
-            return;
-        }
+    function drawWater(context, centerX, centerY, radius) {
         context.save();
         context.beginPath();
-        context.arc(centerX, centerY, radius - 2, 0, 2 * Math.PI);
+        context.arc(centerX, centerY, radius, 0, 2 * Math.PI);
         context.clip();
         const level = centerY + waterOffset(radius, percent);
         const amplitude = Math.min(4, radius * percent / 100, radius * (1 - percent / 100));

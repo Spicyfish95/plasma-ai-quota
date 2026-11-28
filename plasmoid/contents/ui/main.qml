@@ -53,6 +53,9 @@ PlasmoidItem {
         return sorted.concat(Array.from(byId.values()));
     }
     property var history: Object.create(null)
+    property var previousReadings: Object.create(null)
+    readonly property color progressColor: /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(settings.customProgressColor)
+        ? settings.customProgressColor : Kirigami.Theme.highlightColor
     readonly property bool showUsed: settings.quotaMode === 1
     readonly property string measureLabel: showUsed ? tr("Used", "已用量") : tr("Remaining", "剩余")
     readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)
@@ -144,6 +147,14 @@ PlasmoidItem {
                 ];
             });
         }
+        const readings = Object.create(null);
+        for (const provider of providers) {
+            provider.rows.forEach((metric, index) => {
+                if (metric.remaining !== null)
+                    readings[metricKey(provider, metric, index)] = metric.remaining;
+            });
+        }
+        previousReadings = readings;
         history = samples;
         providers = entries;
         if (discovery)
@@ -442,6 +453,7 @@ PlasmoidItem {
                             readonly property Item previewSlot: previewIndex >= 0 && previewIndex < cardRepeater.count
                                 ? cardRepeater.itemAt(previewIndex) : null
                             Layout.fillWidth: true
+                            Layout.fillHeight: root.horizontalCards
                             Layout.minimumWidth: 0
                             Layout.preferredWidth: cards.minimumCardWidth
                             Layout.alignment: Qt.AlignTop
@@ -558,61 +570,78 @@ PlasmoidItem {
                                         readonly property var metric: modelData
                                         readonly property bool hasBalance: typeof metric.balance === "number"
                                         readonly property bool hasQuota: metric.remaining !== null
+                                        readonly property string key: root.metricKey(card.provider, metric, index)
+                                        readonly property int style: root.settings.quotaStyle
+                                        readonly property bool circular: hasQuota && (style === 1 || style === 2)
+                                        readonly property real targetPercent: hasQuota ? root.gaugeValue(metric) : 0
+                                        property real displayedPercent: 0
+                                        property bool ready: false
                                         Layout.fillWidth: true
                                         spacing: 2
+
+                                        Component.onCompleted: {
+                                            const previous = root.previousReadings[key];
+                                            displayedPercent = previous === undefined ? targetPercent : (root.showUsed ? 100 - previous : previous);
+                                            ready = true;
+                                            displayedPercent = targetPercent;
+                                        }
+                                        onTargetPercentChanged: if (ready) displayedPercent = targetPercent
+                                        Behavior on displayedPercent {
+                                            enabled: metricItem.ready
+                                            NumberAnimation { duration: 380; easing.type: Easing.InOutCubic }
+                                        }
 
                                         RowLayout {
                                             Layout.fillWidth: true
                                             visible: !metricItem.hasBalance
+                                            Layout.minimumHeight: Kirigami.Units.gridUnit * 1.4
                                             PlasmaComponents.Label {
                                                 Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
                                                 text: root.rowLabel(metricItem.metric)
                                                 textFormat: Text.PlainText
                                                 elide: Text.ElideRight
                                             }
                                             PlasmaComponents.Label {
                                                 font.bold: true
-                                                visible: !metricItem.hasQuota || root.settings.quotaStyle === 0 || root.settings.quotaStyle === 3
                                                 text: (metricItem.hasQuota ? root.measureLabel + " " : "") + root.rowValue(metricItem.metric)
                                                 textFormat: Text.PlainText
                                             }
-                                        }
-
-                                        PlasmaComponents.ProgressBar {
-                                            Layout.fillWidth: true
-                                            visible: metricItem.hasQuota && root.settings.quotaStyle === 0
-                                            from: 0
-                                            to: 100
-                                            value: metricItem.hasQuota ? root.gaugeValue(metricItem.metric) : 0
-                                            Accessible.name: root.rowLabel(metricItem.metric)
-                                        }
-
-                                        Item {
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: Kirigami.Units.gridUnit * (root.settings.quotaStyle === 3 ? 3 : 5)
-                                            visible: metricItem.hasQuota && root.settings.quotaStyle !== 0
-
                                             QuotaGraphic {
-                                                anchors.fill: parent
-                                                style: root.settings.quotaStyle
-                                                percent: metricItem.hasQuota ? root.gaugeValue(metricItem.metric) : 0
-                                                used: root.showUsed
-                                                samples: root.history[root.metricKey(card.provider, metricItem.metric, metricItem.index)] || []
+                                                visible: metricItem.circular
+                                                Layout.preferredWidth: Kirigami.Units.gridUnit * 1.55
+                                                Layout.preferredHeight: Layout.preferredWidth
+                                                style: metricItem.style
+                                                percent: metricItem.displayedPercent
+                                                accent: root.progressColor
                                             }
-                                            Column {
-                                                anchors.centerIn: parent
-                                                visible: root.settings.quotaStyle === 1 || root.settings.quotaStyle === 2
-                                                PlasmaComponents.Label {
-                                                    anchors.horizontalCenter: parent.horizontalCenter
-                                                    font.bold: true
-                                                    text: root.rowValue(metricItem.metric)
-                                                }
-                                                PlasmaComponents.Label {
-                                                    anchors.horizontalCenter: parent.horizontalCenter
-                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                    text: root.measureLabel
-                                                }
+                                        }
+
+                                        Rectangle {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Kirigami.Units.smallSpacing
+                                            visible: metricItem.hasQuota && metricItem.style === 0
+                                            radius: height / 2
+                                            color: Qt.alpha(Kirigami.Theme.textColor, 0.18)
+                                            Accessible.name: root.rowLabel(metricItem.metric) + " " + root.rowValue(metricItem.metric)
+
+                                            Rectangle {
+                                                width: parent.width * metricItem.displayedPercent / 100
+                                                height: parent.height
+                                                radius: Math.min(width, height) / 2
+                                                color: root.progressColor
                                             }
+                                        }
+
+                                        QuotaGraphic {
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.65
+                                            visible: metricItem.hasQuota && metricItem.style === 3
+                                            style: 3
+                                            percent: metricItem.displayedPercent
+                                            accent: root.progressColor
+                                            used: root.showUsed
+                                            samples: root.history[metricItem.key] || []
                                         }
 
                                         Rectangle {

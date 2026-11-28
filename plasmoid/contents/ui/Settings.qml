@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
@@ -14,6 +15,7 @@ Controls.ScrollView {
     property alias cfg_quotaMode: mode.currentIndex
     property alias cfg_balanceCurrency: currency.currentIndex
     property alias cfg_cardLayout: arrangement.currentIndex
+    property string cfg_customProgressColor: ""
     readonly property real inset: Kirigami.Units.gridUnit
 
     function tr(english, translated) { return chinese ? translated : english; }
@@ -43,6 +45,30 @@ Controls.ScrollView {
                 Layout.fillWidth: true
                 model: page.chinese ? ["普通进度条", "圆形进度", "圆形水位进度", "趋势图"]
                     : ["Progress bar", "Circular", "Water level", "Trend chart"]
+            }
+            Controls.Label { text: page.tr("Progress color", "进度颜色") }
+            RowLayout {
+                Layout.fillWidth: true
+
+                Rectangle {
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                    Layout.preferredHeight: width
+                    radius: width / 4
+                    color: page.cfg_customProgressColor || Kirigami.Theme.highlightColor
+                    border.color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                }
+                Controls.Button {
+                    text: page.cfg_customProgressColor || page.tr("Theme color", "主题色")
+                    onClicked: {
+                        picker.selectedColor = page.cfg_customProgressColor || Kirigami.Theme.highlightColor;
+                        picker.open();
+                    }
+                }
+                Controls.Button {
+                    visible: !!page.cfg_customProgressColor
+                    text: page.tr("Use theme", "恢复主题色")
+                    onClicked: page.cfg_customProgressColor = ""
+                }
             }
             Controls.Label { text: page.tr("Measure", "显示方式") }
             Controls.ComboBox {
@@ -97,5 +123,11 @@ Controls.ScrollView {
             text: page.tr("Check Antigravity quotas", "查询 Antigravity 配额")
         }
         Item { Layout.preferredHeight: page.inset }
+    }
+
+    ColorDialog {
+        id: picker
+        title: page.tr("Progress color", "进度颜色")
+        onAccepted: page.cfg_customProgressColor = String(selectedColor)
     }
 }

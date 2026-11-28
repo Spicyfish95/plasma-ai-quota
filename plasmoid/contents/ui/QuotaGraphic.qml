@@ -9,7 +9,7 @@ Canvas {
     property var samples: []
     property bool used: false
     property real phase: 0
-    readonly property color accent: Kirigami.Theme.highlightColor
+    property color accent: Kirigami.Theme.highlightColor
     readonly property color foreground: Kirigami.Theme.textColor
 
     onStyleChanged: requestPaint()
@@ -40,11 +40,11 @@ Canvas {
         }
         const centerX = width / 2;
         const centerY = height / 2;
-        const radius = Math.min(width, height) / 2 - 5;
-        if (radius < 2)
+        const radius = Math.min(width, height) / 2 - 3;
+        if (radius < 4)
             return;
         const start = -Math.PI / 2;
-        context.lineWidth = 5;
+        context.lineWidth = 3;
         context.lineCap = "round";
         context.strokeStyle = Qt.alpha(foreground, 0.18);
         context.beginPath();
@@ -61,7 +61,7 @@ Canvas {
         }
         context.save();
         context.beginPath();
-        context.arc(centerX, centerY, radius - 3, 0, 2 * Math.PI);
+        context.arc(centerX, centerY, radius - 2, 0, 2 * Math.PI);
         context.clip();
         const level = centerY + radius - 2 * radius * percent / 100;
         const amplitude = Math.min(4, radius * percent / 100, radius * (1 - percent / 100));
@@ -104,7 +104,7 @@ Canvas {
         let x, y;
         for (let i = 0; i < points.length; i++) {
             const sample = points[i];
-            const value = used ? 100 - sample.percent : sample.percent;
+            const value = i === points.length - 1 ? percent : (used ? 100 - sample.percent : sample.percent);
             x = padding + chartWidth * (points.length === 1 ? 1 : (sample.time - first) / duration);
             y = padding + chartHeight * (1 - value / 100);
             if (i === 0)

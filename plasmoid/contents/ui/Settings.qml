@@ -15,6 +15,7 @@ Controls.ScrollView {
     property int cfg_quotaStyle: 0
     property alias cfg_providerDisplay: providerDisplay.currentIndex
     property alias cfg_quotaMode: mode.currentIndex
+    property alias cfg_lowQuotaThreshold: threshold.value
     property alias cfg_balanceCurrency: currency.currentIndex
     property alias cfg_cardLayout: arrangement.currentIndex
     property string cfg_customProgressColor: ""
@@ -101,6 +102,18 @@ Controls.ScrollView {
                 id: mode
                 Layout.fillWidth: true
                 model: page.chinese ? ["剩余额度", "已用量"] : ["Remaining quota", "Used quota"]
+            }
+            Controls.Label { text: page.tr("Low remaining quota", "低额度阈值") }
+            RowLayout {
+                Layout.fillWidth: true
+                Controls.SpinBox {
+                    id: threshold
+                    from: 0
+                    to: 100
+                    editable: true
+                    Accessible.name: page.tr("Low remaining quota threshold (%)", "低额度阈值（%）")
+                }
+                Controls.Label { text: page.tr("% (0 disables)", "%（0 关闭）") }
             }
             Controls.Label { text: page.tr("Balance symbol", "余额符号") }
             Controls.ComboBox {

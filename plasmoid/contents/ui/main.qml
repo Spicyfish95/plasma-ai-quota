@@ -63,6 +63,8 @@ PlasmoidItem {
     readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || systemColors.progressAccent
     SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
+    readonly property int lowQuotaThreshold: settings.lowQuotaThreshold
+    readonly property color dangerColor: Kirigami.Theme.negativeTextColor
     readonly property string measureLabel: showUsed ? tr("Used", "已用") : tr("Remaining", "剩余")
     readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)
     property bool pendingDiscovery: false
@@ -718,8 +720,12 @@ PlasmoidItem {
                                         readonly property bool hasBalance: typeof metric.balance === "number"
                                         readonly property bool hasQuota: metric.remaining !== null
                                         readonly property bool quotaCard: hasQuota && !hasBalance
-                                        readonly property real padding: quotaCard ? metricsGrid.metricPadding : 0
-                                        readonly property color ink: quotaCard ? "#222222" : Kirigami.Theme.textColor
+                                        readonly property bool whiteCard: quotaCard || card.provider.id.startsWith("api:")
+                                        readonly property real padding: whiteCard ? metricsGrid.metricPadding : 0
+                                        readonly property color ink: whiteCard ? "#222222" : Kirigami.Theme.textColor
+                                        readonly property bool lowQuota: quotaCard && root.lowQuotaThreshold > 0 && metric.remaining < root.lowQuotaThreshold
+                                        readonly property real thresholdPercent: root.showUsed ? 100 - root.lowQuotaThreshold : root.lowQuotaThreshold
+                                        readonly property color fillColor: lowQuota ? root.dangerColor : root.progressColor
                                         readonly property int precedingQuotas: card.provider.rows.slice(0, index).filter(item => item.remaining !== null).length
                                         readonly property string key: root.metricKey(card.provider, metric, index)
                                         readonly property bool circular: hasQuota && root.circularStyle
@@ -739,7 +745,7 @@ PlasmoidItem {
                                         Layout.row: metricsGrid.grouped ? metricsGrid.positions[index].row : hasQuota ? Math.floor(precedingQuotas / metricsGrid.columns)
                                             : Math.ceil(metricsGrid.quotaCount / metricsGrid.columns) + index - precedingQuotas
                                         implicitHeight: metricDetails.implicitHeight + 2 * padding
-                                        color: quotaCard ? "white" : "transparent"
+                                        color: whiteCard ? "white" : "transparent"
                                         radius: Kirigami.Units.cornerRadius
 
                                         Component.onCompleted: {
@@ -774,8 +780,10 @@ PlasmoidItem {
                                                     Layout.preferredHeight: metricItem.dialSize
                                                     style: root.quotaStyle
                                                     percent: metricItem.displayedPercent
-                                                    accent: root.progressColor
+                                                    accent: metricItem.fillColor
                                                     foreground: metricItem.ink
+                                                    threshold: root.lowQuotaThreshold > 0 ? metricItem.thresholdPercent : -1
+                                                    markerColor: root.dangerColor
                                                     Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
 
                                                     ColumnLayout {
@@ -801,7 +809,7 @@ PlasmoidItem {
                                                             fontSizeMode: Text.HorizontalFit
                                                             font.bold: true
                                                             text: root.formatPercent(Math.round(metricItem.displayedPercent))
-                                                            color: metricItem.ink
+                                                        color: metricItem.lowQuota ? root.dangerColor : metricItem.ink
                                                         }
                                                     }
                                                 }
@@ -843,6 +851,15 @@ PlasmoidItem {
                                                     color: metricItem.ink
                                                     opacity: 0.75
                                                 }
+                                                PlasmaComponents.Label {
+                                                    Layout.fillWidth: true
+                                                    visible: metricItem.circular && root.lowQuotaThreshold > 0
+                                                    horizontalAlignment: Text.AlignRight
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                    wrapMode: Text.Wrap
+                                                    text: root.tr("Low quota at ", "低额度线 ") + root.formatPercent(metricItem.thresholdPercent)
+                                                    color: root.dangerColor
+                                                }
                                             }
 
                                             RowLayout {
@@ -858,7 +875,7 @@ PlasmoidItem {
                                                 PlasmaComponents.Label {
                                                     font.bold: true
                                                     text: root.rowValue(metricItem.metric)
-                                                    color: metricItem.ink
+                                                    color: metricItem.lowQuota ? root.dangerColor : metricItem.ink
                                                 }
                                             }
 
@@ -870,6 +887,7 @@ PlasmoidItem {
                                                 text: root.rowValue(metricItem.metric)
                                                 textFormat: Text.PlainText
                                                 wrapMode: Text.Wrap
+                                                color: metricItem.ink
                                             }
 
                                             Rectangle {
@@ -885,21 +903,39 @@ PlasmoidItem {
                                                     width: parent.width * metricItem.displayedPercent / 100
                                                     height: parent.height
                                                     radius: Math.min(width, height) / 2
-                                                    color: root.progressColor
+                                                    color: metricItem.fillColor
                                                 }
+                                                Rectangle {
+                                                    visible: root.lowQuotaThreshold > 0
+                                                    width: 4
+                                                    height: parent.height
+                                                    x: (parent.width - width) * (1 - metricItem.thresholdPercent / 100)
+                                                    radius: width / 2
+                                                    border.width: 1
+                                                    border.color: "white"
+                                                    color: root.dangerColor
+                                                }
+                                            }
+                                            PlasmaComponents.Label {
+                                                Layout.fillWidth: true
+                                                visible: metricItem.quotaCard && !metricItem.circular && root.lowQuotaThreshold > 0
+                                                horizontalAlignment: Text.AlignRight
+                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                text: root.tr("Low quota at ", "低额度线 ") + root.formatPercent(metricItem.thresholdPercent)
+                                                color: root.dangerColor
                                             }
 
                                             Rectangle {
                                                 visible: metricItem.hasBalance
                                                 Layout.fillWidth: true
-                                                implicitHeight: amountDetails.implicitHeight + 2 * Kirigami.Units.smallSpacing
+                                                implicitHeight: amountDetails.implicitHeight + 2 * amountDetails.anchors.margins
                                                 radius: Kirigami.Units.cornerRadius
-                                                color: Qt.alpha(Kirigami.Theme.highlightColor, 0.09)
+                                                color: metricItem.whiteCard ? "transparent" : Qt.alpha(Kirigami.Theme.highlightColor, 0.09)
 
                                                 ColumnLayout {
                                                     id: amountDetails
                                                     anchors.fill: parent
-                                                    anchors.margins: Kirigami.Units.smallSpacing
+                                                    anchors.margins: metricItem.whiteCard ? 0 : Kirigami.Units.smallSpacing
                                                     spacing: 1
 
                                                     RowLayout {
@@ -907,12 +943,14 @@ PlasmoidItem {
                                                         PlasmaComponents.Label {
                                                             Layout.fillWidth: true
                                                             text: root.rowLabel(metricItem.metric)
+                                                            color: metricItem.ink
                                                             textFormat: Text.PlainText
                                                             wrapMode: Text.Wrap
                                                         }
                                                         PlasmaComponents.Label {
                                                             visible: !!metricItem.metric.currency
                                                             text: metricItem.metric.currency || ""
+                                                            color: metricItem.ink
                                                             textFormat: Text.PlainText
                                                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                                                             opacity: 0.75
@@ -923,6 +961,7 @@ PlasmoidItem {
                                                         level: 2
                                                         font.bold: true
                                                         text: metricItem.hasBalance ? root.balanceValue(metricItem.metric) : ""
+                                                        color: metricItem.ink
                                                         textFormat: Text.PlainText
                                                         elide: Text.ElideRight
                                                     }
@@ -961,7 +1000,9 @@ PlasmoidItem {
 
         PlasmaComponents.Label {
             Layout.fillWidth: true
-            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+            horizontalAlignment: Text.AlignRight
             visible: root.lastUpdate.getTime() > 0
             text: root.tr("Last updated ", "最近更新 ") + Qt.formatTime(root.lastUpdate, "HH:mm:ss")
             font.pointSize: Kirigami.Theme.smallFont.pointSize

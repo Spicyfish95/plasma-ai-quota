@@ -9,12 +9,16 @@ Canvas {
     property real phase: 0
     property color accent: Kirigami.Theme.highlightColor
     property color foreground: Kirigami.Theme.textColor
+    property real threshold: -1
+    property color markerColor: Kirigami.Theme.negativeTextColor
 
     onStyleChanged: requestPaint()
     onPercentChanged: requestPaint()
     onPhaseChanged: requestPaint()
     onAccentChanged: requestPaint()
     onForegroundChanged: requestPaint()
+    onThresholdChanged: requestPaint()
+    onMarkerColorChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
     onAvailableChanged: if (available) requestPaint()
@@ -42,8 +46,34 @@ Canvas {
         context.beginPath();
         context.arc(centerX, centerY, radius, 0, 2 * Math.PI);
         context.stroke();
-        if (percent <= 0)
-            return;
+        if (percent > 0)
+            drawFill(context, centerX, centerY, radius, start);
+        if (threshold >= 0)
+            drawThreshold(context, centerX, centerY, radius, start);
+    }
+
+    function drawThreshold(context, centerX, centerY, radius, start) {
+        context.lineCap = "butt";
+        context.beginPath();
+        if (style === 1) {
+            const angle = start - 2 * Math.PI * threshold / 100;
+            context.moveTo(centerX + (radius - 3) * Math.cos(angle), centerY + (radius - 3) * Math.sin(angle));
+            context.lineTo(centerX + (radius + 2) * Math.cos(angle), centerY + (radius + 2) * Math.sin(angle));
+        } else {
+            const offset = radius * (1 - 2 * threshold / 100);
+            const edge = centerX + Math.sqrt(Math.max(0, radius * radius - offset * offset));
+            context.moveTo(edge - 6, centerY + offset);
+            context.lineTo(edge + 2, centerY + offset);
+        }
+        context.strokeStyle = "white";
+        context.lineWidth = 4;
+        context.stroke();
+        context.strokeStyle = markerColor;
+        context.lineWidth = 2;
+        context.stroke();
+    }
+
+    function drawFill(context, centerX, centerY, radius, start) {
         if (style === 1) {
             context.strokeStyle = accent;
             context.beginPath();

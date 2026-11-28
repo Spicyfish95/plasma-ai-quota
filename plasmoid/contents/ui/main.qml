@@ -990,9 +990,9 @@ PlasmoidItem {
                                 Layout.rightMargin: Kirigami.Units.smallSpacing
                                 implicitHeight: details.implicitHeight + 2 * Kirigami.Units.smallSpacing + 4
                                 radius: Kirigami.Units.smallSpacing * 2
-                                border.width: 1
+                                border.width: floating || !frosted ? 1 : 0
                                 border.color: floating ? systemColors.progressAccent : frosted ? "transparent" : "#d7dce3"
-                                shadow.size: Kirigami.Units.smallSpacing * 2
+                                shadow.size: frosted ? 0 : Kirigami.Units.smallSpacing * 2
                                 shadow.yOffset: 2
                                 shadow.color: Qt.rgba(0, 0, 0, floating ? 0.22 : 0.14)
                                 z: floating ? 1 : 0
@@ -1264,7 +1264,7 @@ PlasmoidItem {
                                             radius: Kirigami.Units.cornerRadius
                                             border.width: metricCard && !frosted ? 1 : 0
                                             border.color: "#e2e5ea"
-                                            shadow.size: metricCard ? Kirigami.Units.smallSpacing : 0
+                                            shadow.size: metricCard && !frosted ? Kirigami.Units.smallSpacing : 0
                                             shadow.yOffset: 1
                                             shadow.color: metricCard ? Qt.rgba(0, 0, 0, 0.10) : "transparent"
 

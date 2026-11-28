@@ -1244,6 +1244,7 @@ PlasmoidItem {
                                             readonly property real padding: metricCard || apiMetric ? metricsGrid.metricPadding : 0
                                             readonly property color ink: root.cardInk
                                             readonly property bool lowQuota: quotaCard && root.lowQuotaThreshold > 0 && metric.remaining < root.lowQuotaThreshold
+                                            readonly property bool showThreshold: quotaCard && root.lowQuotaThreshold > 0 && metric.remaining > root.lowQuotaThreshold
                                             readonly property real thresholdPercent: root.showUsed ? 100 - root.lowQuotaThreshold : root.lowQuotaThreshold
                                             readonly property color fillColor: lowQuota ? root.dangerColor : root.progressColor
                                             readonly property int precedingQuotas: card.quotaRows.slice(0, index).filter(item => item.remaining !== null).length
@@ -1307,7 +1308,7 @@ PlasmoidItem {
                                                         accent: metricItem.fillColor
                                                         foreground: metricItem.ink
                                                         clockwise: root.settings.ringDirection === 0
-                                                        threshold: root.lowQuotaThreshold > 0 ? metricItem.thresholdPercent : -1
+                                                        threshold: metricItem.showThreshold ? metricItem.thresholdPercent : -1
                                                         markerColor: root.dangerColor
                                                         Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
 
@@ -1422,7 +1423,7 @@ PlasmoidItem {
                                                         color: metricItem.fillColor
                                                     }
                                                     Rectangle {
-                                                        visible: root.lowQuotaThreshold > 0
+                                                        visible: metricItem.showThreshold
                                                         width: root.markerThickness
                                                         height: parent.height
                                                         x: (parent.width - width) * (root.barClearsFromLeft

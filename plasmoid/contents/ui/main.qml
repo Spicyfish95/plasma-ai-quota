@@ -67,10 +67,15 @@ PlasmoidItem {
     readonly property color panelInk: "#222222"
     readonly property color panelTint: ProgressColor.normalize(settings.panelBackgroundColor) || "#ffffff"
     readonly property real panelOpacity: settings.panelBackgroundEffect === 0 ? 1 : settings.panelBackgroundOpacity / 100
-    readonly property color panelForeground: Kirigami.ColorUtils.brightnessForColor(panelTint) === Kirigami.ColorUtils.Dark ? "white" : panelInk
+    readonly property bool panelFrosted: settings.panelBackgroundEffect === 2
+    readonly property bool cardFrosted: settings.cardBackgroundEffect === 2
+    readonly property Item wallpaper: Plasmoid.formFactor === PlasmaCore.Types.Planar
+        ? Plasmoid.containment?.wallpaperGraphicsObject ?? null : null
+    readonly property color panelForeground: panelFrosted ? Kirigami.Theme.textColor
+        : Kirigami.ColorUtils.brightnessForColor(panelTint) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property color cardTint: ProgressColor.normalize(settings.cardBackgroundColor) || "#ffffff"
     readonly property real cardOpacity: settings.cardBackgroundEffect === 0 ? 1 : settings.cardBackgroundOpacity / 100
-    readonly property color cardInk: Kirigami.ColorUtils.brightnessForColor(
+    readonly property color cardInk: cardFrosted ? panelForeground : Kirigami.ColorUtils.brightnessForColor(
         Kirigami.ColorUtils.tintWithAlpha(panelTint, cardTint, cardOpacity)) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property bool barClearsFromLeft: settings.barDirection === 0
     readonly property int barThickness: Math.min(18, settings.barThickness)
@@ -107,8 +112,7 @@ PlasmoidItem {
 
     Plasmoid.title: titleText
     Plasmoid.icon: "view-statistics"
-    Plasmoid.backgroundHints: settings.panelBackgroundEffect === 2 && panelOpacity < 1
-        ? PlasmaCore.Types.StandardBackground : PlasmaCore.Types.NoBackground
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Planar ? fullRepresentation : compactRepresentation
     toolTipMainText: titleText
     toolTipSubText: tr("Provider balances and reset times", "服务商余额与重置时间")
@@ -537,18 +541,15 @@ PlasmoidItem {
     component CardSurface: Kirigami.ShadowedRectangle {
         id: surface
         property bool hasFill: true
-        readonly property bool frosted: hasFill && root.settings.cardBackgroundEffect === 2
+        readonly property bool frosted: hasFill && root.cardFrosted
         color: hasFill && !frosted ? Qt.alpha(root.cardTint, root.cardOpacity) : "transparent"
 
-        Rectangle {
+        GlassSurface {
             anchors.fill: parent
-            anchors.margins: surface.border.width
-            radius: Math.max(0, surface.radius - surface.border.width)
             visible: surface.frosted
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.alpha(Qt.lighter(root.cardTint, 1.15), root.cardOpacity) }
-                GradientStop { position: 1; color: Qt.alpha(root.cardTint, root.cardOpacity * 0.85) }
-            }
+            strength: root.cardOpacity
+            wallpaper: root.settings.panelBackgroundEffect === 1 ? root.wallpaper : null
+            backdropOpacity: 1 - root.panelOpacity
         }
     }
 
@@ -702,8 +703,15 @@ PlasmoidItem {
         Layout.minimumHeight: Kirigami.Units.gridUnit * 9
         Layout.preferredWidth: Kirigami.Units.gridUnit * (root.horizontalCards ? 33 : 19)
         Layout.preferredHeight: Kirigami.Units.gridUnit * 21
-        color: Qt.alpha(root.panelTint, root.panelOpacity)
+        color: root.panelFrosted ? "transparent" : Qt.alpha(root.panelTint, root.panelOpacity)
         radius: Kirigami.Units.cornerRadius
+
+        GlassSurface {
+            anchors.fill: parent
+            visible: root.panelFrosted
+            strength: root.panelOpacity
+            wallpaper: root.wallpaper
+        }
 
         Timer {
             running: panel.visible && root.settings.resetDisplay === 1
@@ -984,7 +992,7 @@ PlasmoidItem {
                                 implicitHeight: details.implicitHeight + 2 * Kirigami.Units.smallSpacing + 4
                                 radius: Kirigami.Units.smallSpacing * 2
                                 border.width: 1
-                                border.color: floating ? systemColors.progressAccent : "#d7dce3"
+                                border.color: floating ? systemColors.progressAccent : frosted ? "transparent" : "#d7dce3"
                                 shadow.size: Kirigami.Units.smallSpacing * 2
                                 shadow.yOffset: 2
                                 shadow.color: Qt.rgba(0, 0, 0, floating ? 0.22 : 0.14)
@@ -1256,7 +1264,7 @@ PlasmoidItem {
                                             implicitHeight: metricDetails.implicitHeight + 2 * padding
                                             hasFill: metricCard
                                             radius: Kirigami.Units.cornerRadius
-                                            border.width: metricCard ? 1 : 0
+                                            border.width: metricCard && !frosted ? 1 : 0
                                             border.color: "#e2e5ea"
                                             shadow.size: metricCard ? Kirigami.Units.smallSpacing : 0
                                             shadow.yOffset: 1

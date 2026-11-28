@@ -341,15 +341,20 @@ Controls.ScrollView {
         property string tint: "#ffffff"
         property alias effect: backgroundEffect.currentIndex
         property alias alphaPercent: backgroundOpacity.value
+        readonly property bool themed: effect === 2
 
         Layout.fillWidth: true
         Layout.maximumWidth: Kirigami.Units.gridUnit * 25
         columns: 2
         columnSpacing: page.inset
 
-        Controls.Label { text: page.tr("Color", "背景颜色") }
+        Controls.Label {
+            text: page.tr("Color", "背景颜色")
+            enabled: !backgroundOptions.themed
+        }
         RowLayout {
             Layout.fillWidth: true
+            enabled: !backgroundOptions.themed
             Rectangle {
                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
                 Layout.preferredHeight: width
@@ -380,7 +385,9 @@ Controls.ScrollView {
             Layout.fillWidth: true
             model: page.chinese ? ["纯色", "半透明", "毛玻璃"] : ["Solid", "Translucent", "Frosted glass"]
         }
-        Controls.Label { text: page.tr("Opacity", "不透明度") }
+        Controls.Label {
+            text: backgroundOptions.themed ? page.tr("Glass strength", "毛玻璃强度") : page.tr("Opacity", "不透明度")
+        }
         RowLayout {
             Layout.fillWidth: true
             enabled: backgroundEffect.currentIndex !== 0
@@ -391,14 +398,16 @@ Controls.ScrollView {
                 stepSize: 1
                 value: backgroundOpacity.value
                 onMoved: backgroundOpacity.value = value
-                Accessible.name: page.tr("Adjust background opacity", "拖动调整背景不透明度")
+                Accessible.name: backgroundOptions.themed ? page.tr("Adjust glass strength", "拖动调整毛玻璃强度")
+                    : page.tr("Adjust background opacity", "拖动调整背景不透明度")
             }
             Controls.SpinBox {
                 id: backgroundOpacity
                 from: 0
                 to: 100
                 editable: true
-                Accessible.name: page.tr("Background opacity (%)", "背景不透明度（%）")
+                Accessible.name: backgroundOptions.themed ? page.tr("Glass strength (%)", "毛玻璃强度（%）")
+                    : page.tr("Background opacity (%)", "背景不透明度（%）")
             }
             Controls.Label { text: "%" }
         }

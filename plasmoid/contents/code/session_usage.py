@@ -1,4 +1,5 @@
 from contextlib import closing
+from hashlib import blake2s
 import json
 import os
 from pathlib import Path
@@ -141,7 +142,33 @@ def open_readonly(path):
     return closing(database)
 
 
-def latest_session(directory):
+def file_version(path):
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    return stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
+def session_snapshot(read, path, title, known_revision, *, sqlite=False):
+    if known_revision is not None:
+        wal = file_version(path.with_name(path.name + "-wal")) if sqlite else None
+        identity = str(path), title, file_version(path), wal
+        revision = blake2s(repr(identity).encode(), digest_size=12).hexdigest()
+        if revision == known_revision:
+            return {"unchanged": True}
+    usage = read(path)
+    if usage is not None:
+        usage["title"] = title
+    return usage if known_revision is None else {"revision": revision, "usage": usage}
+
+
+def read_antigravity_usage(path):
+    with open_readonly(path) as database:
+        return summarize(database)
+
+
+def latest_session(directory, known_revision=None):
     with open_readonly(directory / "conversation_summaries.db") as database:
         candidate = database.execute(
             "SELECT conversation_id, title FROM conversation_summaries WHERE parent_conversation_id = '' "
@@ -151,11 +178,7 @@ def latest_session(directory):
         return None
     identity, title = candidate
     path = directory / "conversations" / f"{UUID(identity)}.db"
-    with open_readonly(path) as database:
-        usage = summarize(database)
-    if usage is not None:
-        usage["title"] = (title or "").strip()
-    return usage
+    return session_snapshot(read_antigravity_usage, path, (title or "").strip(), known_revision, sqlite=True)
 
 
 def codex_rollout_usage(stream):
@@ -217,7 +240,20 @@ def codex_rollout_usage(stream):
             "rate": rate, "estimatedRate": rate is not None}
 
 
-def codex_session(home):
+def read_codex_usage(path):
+    with path.open("rb") as stream:
+        offset = max(0, stream.seek(0, os.SEEK_END) - 4 * 1024 * 1024)
+        stream.seek(max(0, offset - 1))
+        if offset:
+            stream.readline()
+        result = codex_rollout_usage(stream)
+        if result is None and offset:
+            stream.seek(0)
+            result = codex_rollout_usage(stream)
+        return result
+
+
+def codex_session(home, known_revision=None):
     with open_readonly(home / "state_5.sqlite") as database:
         columns = {column[1] for column in database.execute("PRAGMA table_info(threads)")}
         name_column = "name" if "name" in columns else "NULL"
@@ -230,26 +266,21 @@ def codex_session(home):
     if candidate is None:
         return None
     path, title, name = candidate
-    with Path(path).open("rb") as stream:
-        offset = max(0, stream.seek(0, os.SEEK_END) - 4 * 1024 * 1024)
-        stream.seek(max(0, offset - 1))
-        if offset:
-            stream.readline()
-        result = codex_rollout_usage(stream)
-        if result is None and offset:
-            stream.seek(0)
-            result = codex_rollout_usage(stream)
-    if result is not None:
-        result["title"] = (name or "").strip() or title.strip()
-    return result
+    return session_snapshot(read_codex_usage, Path(path), (name or "").strip() or title.strip(), known_revision)
 
 
 if __name__ == "__main__":
-    import sys
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Read local AI session statistics")
+    parser.add_argument("provider", nargs="?", choices=("codex", "antigravity"), default="antigravity")
+    parser.add_argument("--poll", help=argparse.SUPPRESS)
+    parser.add_argument("--request-id", help=argparse.SUPPRESS)
+    args = parser.parse_args()
 
     try:
-        result = (codex_session(Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser())
-                  if sys.argv[1:] == ["codex"] else latest_session(Path.home() / ".gemini" / "antigravity"))
+        result = (codex_session(Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser(), args.poll)
+                  if args.provider == "codex" else latest_session(Path.home() / ".gemini" / "antigravity", args.poll))
     except (OSError, ValueError, sqlite3.Error):
         result = None
     print(json.dumps(result, allow_nan=False))

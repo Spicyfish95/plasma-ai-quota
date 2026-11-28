@@ -88,13 +88,21 @@ PlasmoidItem {
     readonly property var automaticProviders: providers.filter(provider => refreshMinutes(provider.id) > 0
         && !["inactive", "unauthorized", "codex_login", "codex_missing", "config_invalid", "https_required", "key_missing"].includes(provider.error))
     property bool needsProviderList: true
-    property var pendingIds: []
-    property bool pendingManual: false
     property var lastRequests: ({})
     property var manualCooldowns: ({})
-    property string pendingCommand: ""
+    property int requestCounter: 0
+    readonly property bool refreshing: codexQuota.active || antigravityQuota.active || apiQuota.active
+    readonly property real nextRefresh: {
+        let next = needsProviderList && !apiQuota.active ? 0 : Infinity;
+        for (const provider of automaticProviders)
+            next = Math.min(next, autoRefreshAt(provider.id));
+        for (const deadline of Object.values(manualCooldowns))
+            next = Math.min(next, deadline);
+        return next;
+    }
     property string globalError: ""
     property var sessionUsages: ({codex: null, antigravity: null})
+    property var sessionRevisions: ({codex: "", antigravity: ""})
     property double resetClock: Date.now()
     property bool codexWindowOpen: false
     property bool antigravityWindowOpen: false
@@ -103,10 +111,6 @@ PlasmoidItem {
     readonly property var antigravityRetryDelays: [2000, 4000, 8000, 12000]
     property int antigravityRetryIndex: 0
     property bool antigravityStarting: false
-    readonly property var sessionCommands: ({
-        codex: Backend.command(Qt.resolvedUrl("../code/session_usage.py"), ["codex"]),
-        antigravity: Backend.command(Qt.resolvedUrl("../code/session_usage.py"), [])
-    })
     readonly property date lastUpdate: new Date(visibleProviders.reduce((timestamp, provider) => provider.rows.length > 0 ? Math.max(timestamp, provider.timestamp * 1000) : timestamp, 0))
 
     Plasmoid.title: titleText
@@ -141,57 +145,74 @@ PlasmoidItem {
             : id === "antigravity" ? settings.antigravityRefreshMinutes : apiRefreshRules[id.slice(4)]);
     }
 
-    function refresh(ids, manual = false) {
+    function command(script, args) {
+        // Plasma identifies requests by their full command line.
+        requestCounter++;
+        return Backend.command(Qt.resolvedUrl("../code/" + script),
+            [...args, "--request-id", Plasmoid.id + "-" + Date.now() + "-" + requestCounter]);
+    }
+
+    function quotaRequest(id) {
+        return id === "codex" ? codexQuota : id === "antigravity" ? antigravityQuota : apiQuota;
+    }
+
+    function refresh(request, ids, manual = false) {
         const args = ids.length ? ["--active", JSON.stringify(ids)] : ["--list-only"];
         const requests = Object.assign({}, lastRequests);
         const now = Date.now();
         for (const id of ids)
             requests[id] = now;
         lastRequests = requests;
-        pendingIds = ids;
-        pendingManual = manual;
-        pendingCommand = Backend.command(Qt.resolvedUrl("../code/quotas.py"), args);
-        runner.connectSource(pendingCommand);
+        request.ids = ids;
+        request.manual = manual;
+        request.start(command("quotas.py", args));
+    }
+
+    function autoRefreshAt(id) {
+        const request = quotaRequest(id);
+        if (!providerIsOpen(id) || request.active || (request === apiQuota && needsProviderList))
+            return Infinity;
+        const delay = id === "antigravity" && antigravityStarting && antigravityRetryIndex > 0
+            ? antigravityRetryDelays[antigravityRetryIndex - 1] : refreshMinutes(id) * 60000;
+        return Math.max((lastRequests[id] || 0) + delay, manualCooldowns[id] || 0);
     }
 
     function refreshIfDue() {
-        if (pendingCommand)
-            return;
-        if (needsProviderList) {
-            needsProviderList = false;
-            refresh([]);
-            return;
-        }
         const now = Date.now();
-        const ids = automaticProviders.filter(provider => {
-            const id = provider.id;
-            if (!providerIsOpen(id) || manualCooldowns[id])
-                return false;
-            if (id === "antigravity" && antigravityStarting && antigravityRetryIndex > 0) {
-                const delay = antigravityRetryDelays[antigravityRetryIndex - 1];
-                return now >= lastRequests[id] + delay;
-            }
-            return now >= (lastRequests[id] || 0) + refreshMinutes(id) * 60000;
-        }).map(provider => provider.id);
-        if (ids.length)
-            refresh(ids);
+        const expired = Object.keys(manualCooldowns).filter(id => manualCooldowns[id] <= now);
+        if (expired.length) {
+            const cooldowns = Object.assign({}, manualCooldowns);
+            for (const id of expired)
+                delete cooldowns[id];
+            manualCooldowns = cooldowns;
+        }
+        if (needsProviderList && !apiQuota.active) {
+            refresh(apiQuota, []);
+            needsProviderList = false;
+        }
+        const apiIds = [];
+        for (const {id} of automaticProviders) {
+            if (autoRefreshAt(id) > now)
+                continue;
+            if (id === "codex" || id === "antigravity")
+                refresh(quotaRequest(id), [id]);
+            else
+                apiIds.push(id);
+        }
+        if (apiIds.length)
+            refresh(apiQuota, apiIds);
     }
 
     function requestManualRefresh(id) {
-        if (pendingCommand || manualCooldowns[id] || !providerIsOpen(id))
+        const request = quotaRequest(id);
+        if (request.active || manualCooldowns[id] || !providerIsOpen(id))
             return;
         if (id === "antigravity")
             antigravityStarting = false;
         manualCooldowns = Object.assign({}, manualCooldowns, {[id]: Date.now() + 3000});
         if (id === "codex" && refreshMinutes(id) < 0)
             readSessionUsage(id);
-        refresh([id], true);
-    }
-
-    function finish(source) {
-        runner.disconnectSource(source);
-        pendingCommand = "";
-        pendingIds = [];
+        refresh(request, [id], true);
     }
 
     function applySnapshot(result, ids, manual = false) {
@@ -238,7 +259,8 @@ PlasmoidItem {
                 return Object.assign({}, provider, {rows: previous.rows, timestamp: previous.timestamp, stale: true});
             return provider;
         });
-        globalError = labels[result.configError] || "";
+        if (ids.some(id => id.startsWith("api:")))
+            globalError = labels[result.configError] || "";
         if (manual && ids.includes("antigravity") && antigravitySignedIn && refreshMinutes("antigravity") < 0)
             readSessionUsage("antigravity");
     }
@@ -369,11 +391,7 @@ PlasmoidItem {
         settings.providerOrder = JSON.stringify(stored.map(id => visible.has(id) ? visibleIds[index++] : id));
     }
 
-    onCodexWindowOpenChanged: {
-        updateWindowProvider("codex", codexWindowOpen);
-        if (!codexWindowOpen)
-            clearSessionUsage("codex");
-    }
+    onCodexWindowOpenChanged: updateWindowProvider("codex", codexWindowOpen)
     onAntigravitySignedInChanged: {
         if (!antigravitySignedIn)
             clearSessionUsage("antigravity");
@@ -385,13 +403,34 @@ PlasmoidItem {
     }
 
     function updateWindowProvider(id, open) {
-        lastRequests = Object.assign({}, lastRequests, {[id]: 0});
         if (open) {
             providers = providers.concat({id, name: id === "codex" ? "Codex" : "Antigravity", rows: [], timestamp: 0});
         } else {
+            quotaRequest(id).cancel();
+            clearSessionUsage(id);
+            const requests = Object.assign({}, lastRequests);
+            delete requests[id];
+            lastRequests = requests;
+            const cooldowns = Object.assign({}, manualCooldowns);
+            delete cooldowns[id];
+            manualCooldowns = cooldowns;
             providers = providers.filter(provider => provider.id !== id);
         }
     }
+
+    function scheduleRefresh() {
+        refreshTimer.stop();
+        if (Number.isFinite(nextRefresh)) {
+            refreshTimer.interval = Math.max(1, nextRefresh - Date.now());
+            refreshTimer.start();
+        }
+    }
+
+    Connections {
+        target: root
+        function onNextRefreshChanged() { root.scheduleRefresh(); }
+    }
+    Component.onCompleted: scheduleRefresh()
 
     Connections {
         target: root.settings
@@ -405,51 +444,29 @@ PlasmoidItem {
     }
 
     Timer {
-        interval: 1000
-        repeat: true
-        running: root.needsProviderList || (!root.pendingCommand && root.automaticProviders.length > 0)
-            || Object.keys(root.manualCooldowns).length > 0
+        id: refreshTimer
         onTriggered: {
-            const now = Date.now();
-            const expired = Object.keys(root.manualCooldowns).filter(id => root.manualCooldowns[id] <= now);
-            if (expired.length) {
-                const cooldowns = Object.assign({}, root.manualCooldowns);
-                for (const id of expired)
-                    delete cooldowns[id];
-                root.manualCooldowns = cooldowns;
-            }
             root.refreshIfDue();
+            root.scheduleRefresh();
         }
     }
 
-    Timer {
-        interval: 45000
-        running: root.pendingCommand.length > 0
-        onTriggered: {
-            const ids = root.pendingIds;
-            root.finish(root.pendingCommand);
-            root.markUnavailable(ids);
+    component QuotaRequest: ExecutableRequest {
+        id: request
+        property var ids: []
+        property bool manual: false
+        timeout: 36000
+        onCompleted: result => {
+            if (result === null)
+                root.markUnavailable(request.ids);
+            else
+                root.applySnapshot(result, request.ids, request.manual);
         }
     }
 
-    Plasma5Support.DataSource {
-        id: runner
-        engine: "executable"
-        onNewData: (source, data) => {
-            if (source !== root.pendingCommand || data["exit code"] === undefined)
-                return;
-            const ids = root.pendingIds;
-            const manual = root.pendingManual;
-            root.finish(source);
-            try {
-                if (Number(data["exit code"]) !== 0)
-                    throw new Error();
-                root.applySnapshot(JSON.parse(data.stdout), ids, manual);
-            } catch (error) {
-                root.markUnavailable(ids);
-            }
-        }
-    }
+    QuotaRequest { id: codexQuota }
+    QuotaRequest { id: antigravityQuota }
+    QuotaRequest { id: apiQuota }
 
     TaskManager.TasksModel {
         id: desktopTasks
@@ -470,13 +487,19 @@ PlasmoidItem {
                     .toLowerCase().replace(/\s+\(.*\)$/, "").replace(/\.desktop$/, "");
                 codex = codex || appId === "chatgpt" || appId === "codex";
                 antigravity = antigravity || appId === "antigravity";
+                if (codex && antigravity)
+                    break;
             }
             root.codexWindowOpen = codex;
             root.antigravityWindowOpen = antigravity;
         }
 
         onCountChanged: updateAppWindows()
-        onDataChanged: updateAppWindows()
+        onDataChanged: (first, last, roles) => {
+            if (!roles?.length || roles.includes(TaskManager.AbstractTasksModel.IsWindow)
+                || roles.includes(TaskManager.AbstractTasksModel.AppId))
+                updateAppWindows();
+        }
         onModelReset: updateAppWindows()
         Component.onCompleted: updateAppWindows()
     }
@@ -493,34 +516,43 @@ PlasmoidItem {
         }
     }
 
-    Plasma5Support.DataSource {
-        id: sessionReader
-        engine: "executable"
-        onNewData: (source, data) => {
-            if (data["exit code"] === undefined || !connectedSources.includes(source))
-                return;
-            disconnectSource(source);
-            const id = source === root.sessionCommands.codex ? "codex" : "antigravity";
-            if (id === "codex" ? !root.codexWindowOpen : !root.antigravitySignedIn)
-                return;
-            let usage = null;
-            try {
-                if (Number(data["exit code"]) === 0)
-                    usage = JSON.parse(data.stdout);
-            } catch (error) {}
-            root.sessionUsages = Object.assign({}, root.sessionUsages, {[id]: usage});
-        }
+    ExecutableRequest {
+        id: codexSession
+        timeout: 6000
+        onCompleted: result => root.applySession("codex", result)
+    }
+    ExecutableRequest {
+        id: antigravitySession
+        timeout: 6000
+        onCompleted: result => root.applySession("antigravity", result)
+    }
+
+    function sessionRequest(id) {
+        return id === "codex" ? codexSession : antigravitySession;
     }
 
     function readSessionUsage(id) {
-        const command = sessionCommands[id];
-        if (!sessionReader.connectedSources.includes(command))
-            sessionReader.connectSource(command);
+        const request = sessionRequest(id);
+        if (request.active || !providerIsOpen(id) || (id === "antigravity" && !antigravitySignedIn))
+            return;
+        request.start(command("session_usage.py", [id, "--poll", sessionRevisions[id]]));
+    }
+
+    function applySession(id, result) {
+        if (result?.unchanged || !providerIsOpen(id))
+            return;
+        sessionRevisions = Object.assign({}, sessionRevisions, {[id]: result?.revision || ""});
+        const usage = result?.usage ?? null;
+        if (usage !== null || sessionUsages[id] !== null)
+            sessionUsages = Object.assign({}, sessionUsages, {[id]: usage});
     }
 
     function clearSessionUsage(id) {
-        sessionReader.disconnectSource(sessionCommands[id]);
-        sessionUsages = Object.assign({}, sessionUsages, {[id]: null});
+        sessionRequest(id).cancel();
+        if (sessionRevisions[id])
+            sessionRevisions = Object.assign({}, sessionRevisions, {[id]: ""});
+        if (sessionUsages[id] !== null)
+            sessionUsages = Object.assign({}, sessionUsages, {[id]: null});
     }
 
     component SessionPoller: Timer {
@@ -532,7 +564,7 @@ PlasmoidItem {
         repeat: true
         onRunningChanged: {
             if (!running)
-                sessionReader.disconnectSource(root.sessionCommands[providerId]);
+                root.sessionRequest(providerId).cancel();
         }
         onTriggered: if (running) root.readSessionUsage(poller.providerId)
     }
@@ -543,12 +575,14 @@ PlasmoidItem {
         readonly property bool frosted: hasFill && root.cardFrosted
         color: hasFill && !frosted ? Qt.alpha(root.cardTint, root.cardOpacity) : "transparent"
 
-        GlassSurface {
+        Loader {
             anchors.fill: parent
-            visible: surface.frosted
-            strength: root.cardOpacity
-            wallpaper: root.settings.panelBackgroundEffect === 1 ? root.wallpaper : null
-            backdropOpacity: 1 - root.panelOpacity
+            active: visible && surface.frosted && root.cardOpacity > 0
+            sourceComponent: GlassSurface {
+                strength: root.cardOpacity
+                wallpaper: root.settings.panelBackgroundEffect === 1 ? root.wallpaper : null
+                backdropOpacity: 1 - root.panelOpacity
+            }
         }
     }
 
@@ -705,16 +739,18 @@ PlasmoidItem {
         color: root.panelFrosted ? "transparent" : Qt.alpha(root.panelTint, root.panelOpacity)
         radius: Kirigami.Units.cornerRadius
 
-        GlassSurface {
+        Loader {
             anchors.fill: parent
-            visible: root.panelFrosted
-            strength: root.panelOpacity
-            wallpaper: root.wallpaper
+            active: visible && root.panelFrosted && root.panelOpacity > 0
+            sourceComponent: GlassSurface {
+                strength: root.panelOpacity
+                wallpaper: root.wallpaper
+            }
         }
 
         Timer {
             running: panel.visible && root.settings.resetDisplay === 1
-                && root.visibleProviders.some(provider => provider.rows.some(metric => metric.reset !== null))
+                && root.visibleProviders.some(provider => provider.rows.some(metric => metric.reset > root.resetClock / 1000))
             interval: 15000
             triggeredOnStart: true
             repeat: true
@@ -752,7 +788,7 @@ PlasmoidItem {
                 PlasmaComponents.BusyIndicator {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                     Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                    running: root.pendingCommand.length > 0
+                    running: root.refreshing
                     visible: running
                 }
                 PlasmaComponents.ToolButton {
@@ -850,7 +886,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         Layout.margins: Kirigami.Units.smallSpacing
                         visible: root.globalError.length > 0 || root.providers.length === 0
-                        text: root.globalError || (root.pendingCommand ? root.tr("Loading providers…", "正在读取服务商…") : root.tr("Open Codex or Antigravity, or add an API provider in settings.", "打开 Codex 或 Antigravity，或在设置中添加 API 服务商。"))
+                        text: root.globalError || (root.refreshing ? root.tr("Loading providers…", "正在读取服务商…") : root.tr("Open Codex or Antigravity, or add an API provider in settings.", "打开 Codex 或 Antigravity，或在设置中添加 API 服务商。"))
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: root.panelForeground
@@ -973,6 +1009,7 @@ PlasmoidItem {
                                 required property var modelData
                                 required property int index
                                 readonly property var provider: modelData
+                                readonly property var request: root.quotaRequest(provider.id)
                                 readonly property var quotaRows: provider.rows.filter(metric => !metric.usage24h)
                                 readonly property var usageRows: provider.rows.filter(metric => metric.usage24h)
                                 readonly property bool floating: cards.draggingId === provider.id
@@ -1089,7 +1126,7 @@ PlasmoidItem {
                                             icon.color: root.cardInk
                                             text: root.tr("Refresh ", "刷新 ") + card.provider.name
                                             display: PlasmaComponents.ToolButton.IconOnly
-                                            enabled: !root.pendingCommand && !root.manualCooldowns[card.provider.id]
+                                            enabled: !card.request.active && !root.manualCooldowns[card.provider.id]
                                             onClicked: root.requestManualRefresh(card.provider.id)
                                             PlasmaComponents.ToolTip.text: text
                                             PlasmaComponents.ToolTip.visible: hovered
@@ -1124,7 +1161,8 @@ PlasmoidItem {
                                         Layout.fillWidth: true
                                         visible: !card.provider.error && !card.provider.rows.length
                                         color: root.cardInk
-                                        text: root.pendingIds.includes(card.provider.id) ? root.tr("Reading quotas…", "正在读取额度…")
+                                        text: card.request.active && card.request.ids.includes(card.provider.id)
+                                            ? root.tr("Reading quotas…", "正在读取额度…")
                                             : root.refreshMinutes(card.provider.id) > 0 ? root.tr("Waiting for quota data", "等待额度数据")
                                             : root.tr("Click refresh to read quotas", "点击刷新查询额度")
                                         wrapMode: Text.Wrap

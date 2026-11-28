@@ -17,6 +17,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from owned_process import command as owned_command
+
 
 class QuotaError(Exception):
     pass
@@ -116,7 +118,7 @@ def codex_environment():
     if not resolver:
         return environment
     try:
-        result = subprocess.run([resolver, "https://chatgpt.com/backend-api/wham/usage"],
+        result = subprocess.run(owned_command(resolver, "https://chatgpt.com/backend-api/wham/usage"),
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 text=True, timeout=3, check=True)
     except (OSError, subprocess.SubprocessError):
@@ -135,7 +137,7 @@ def codex_rpc(executable):
     environment = codex_environment()
     deadline = time.monotonic() + 12
     try:
-        process = subprocess.Popen([executable, "app-server"], stdin=subprocess.PIPE,
+        process = subprocess.Popen(owned_command(executable, "app-server"), stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment)
     except OSError:
         raise QuotaError("codex_missing") from None
@@ -602,6 +604,7 @@ def main():
     parser.add_argument("--no-antigravity", action="store_true")
     parser.add_argument("--active", help="JSON array of provider IDs to refresh")
     parser.add_argument("--list-only", action="store_true", help="List enabled API providers without querying them")
+    parser.add_argument("--request-id", help=argparse.SUPPRESS)
     args = parser.parse_args()
     signal.alarm(35)
     tasks = []
@@ -621,7 +624,9 @@ def main():
     config_error = ""
     result = []
     try:
-        for provider in load_providers(args.config):
+        read_api = args.list_only or active is None or any(identity.startswith("api:") for identity in active)
+        configured_providers = load_providers(args.config) if read_api else []
+        for provider in configured_providers:
             if provider.get("enabled", True) is False:
                 continue
             identity = f"api:{provider['id']}"
@@ -644,7 +649,9 @@ def main():
             tasks.append((identity, name, lambda entry=provider, token=key: api_usage(entry, token)))
     except QuotaError as error:
         config_error = str(error)
-    if tasks:
+    if len(tasks) == 1:
+        result.append(snapshot(*tasks[0]))
+    elif tasks:
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
             pending = [executor.submit(snapshot, *task) for task in tasks]
             result.extend(future.result() for future in pending)

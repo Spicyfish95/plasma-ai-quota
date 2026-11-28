@@ -22,7 +22,6 @@ Controls.ScrollView {
     property alias cfg_resetDisplay: resetDisplay.currentIndex
     property alias cfg_barThickness: barThickness.value
     property alias cfg_ringThickness: ringThickness.value
-    property alias cfg_markerThickness: markerThickness.value
     property alias cfg_dialDiameter: dialDiameter.value
     property alias cfg_barDirection: barDirection.currentIndex
     property alias cfg_ringDirection: ringDirection.currentIndex
@@ -140,11 +139,6 @@ Controls.ScrollView {
             ThicknessSlider {
                 id: ringThickness
                 label: page.tr("Ring thickness", "圆环粗细")
-            }
-            Controls.Label { text: page.tr("Threshold marker width (px)", "阈值标记粗细（像素）") }
-            ThicknessSlider {
-                id: markerThickness
-                label: page.tr("Threshold marker width", "阈值标记粗细")
             }
             Controls.Label { text: page.tr("Ring and water diameter (px)", "圆环／水位图直径（像素）") }
             Controls.SpinBox {

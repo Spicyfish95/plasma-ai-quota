@@ -13,7 +13,6 @@
         <entry name="ringDirection" type="Int"><default>0</default><min>0</min><max>1</max></entry>
         <entry name="barThickness" type="Int"><default>8</default><min>2</min><max>18</max></entry>
         <entry name="ringThickness" type="Int"><default>7</default><min>2</min><max>18</max></entry>
-        <entry name="markerThickness" type="Int"><default>4</default><min>2</min><max>18</max></entry>
         <entry name="dialDiameter" type="Int"><default>70</default><min>52</min><max>120</max></entry>
         <entry name="panelBackgroundColor" type="String"><default>#ffffff</default></entry>
         <entry name="panelBackgroundEffect" type="Int"><default>2</default><min>0</min><max>2</max></entry>

@@ -7,25 +7,19 @@ Canvas {
     required property int style
     required property real percent
     required property real ringThickness
-    required property real markerThickness
     readonly property real strokeWidth: style === 1 ? ringThickness : 3
     property real phase: 0
     property color accent: Kirigami.Theme.highlightColor
     property color foreground: Kirigami.Theme.textColor
     property bool clockwise: true
-    property real threshold: -1
-    property color markerColor: Kirigami.Theme.negativeTextColor
 
     onStyleChanged: requestPaint()
     onStrokeWidthChanged: requestPaint()
-    onMarkerThicknessChanged: requestPaint()
     onPercentChanged: requestPaint()
     onPhaseChanged: requestPaint()
     onAccentChanged: requestPaint()
     onForegroundChanged: requestPaint()
     onClockwiseChanged: requestPaint()
-    onThresholdChanged: requestPaint()
-    onMarkerColorChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
     onAvailableChanged: if (available) requestPaint()
@@ -64,20 +58,6 @@ Canvas {
             context.arc(centerX, centerY, radius, start, start + (clockwise ? -sweep : sweep), clockwise);
             context.stroke();
         }
-        if (threshold >= 0)
-            drawThreshold(context, centerX, centerY, radius, start);
-    }
-
-    function drawThreshold(context, centerX, centerY, radius, start) {
-        context.lineCap = "butt";
-        context.beginPath();
-        const angle = start + (clockwise ? -1 : 1) * 2 * Math.PI * threshold / 100;
-        const halfStroke = strokeWidth / 2;
-        context.moveTo(centerX + (radius - halfStroke) * Math.cos(angle), centerY + (radius - halfStroke) * Math.sin(angle));
-        context.lineTo(centerX + (radius + halfStroke) * Math.cos(angle), centerY + (radius + halfStroke) * Math.sin(angle));
-        context.strokeStyle = markerColor;
-        context.lineWidth = markerThickness;
-        context.stroke();
     }
 
     function waterOffset(radius, value) {

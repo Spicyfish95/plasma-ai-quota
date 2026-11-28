@@ -79,7 +79,6 @@ PlasmoidItem {
         Kirigami.ColorUtils.tintWithAlpha(panelTint, cardTint, cardOpacity)) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property bool barClearsFromLeft: settings.barDirection === 0
     readonly property int barThickness: Math.min(18, settings.barThickness)
-    readonly property int markerThickness: Math.max(2, settings.markerThickness)
     SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
     readonly property int lowQuotaThreshold: settings.lowQuotaThreshold
@@ -1244,8 +1243,6 @@ PlasmoidItem {
                                             readonly property real padding: metricCard || apiMetric ? metricsGrid.metricPadding : 0
                                             readonly property color ink: root.cardInk
                                             readonly property bool lowQuota: quotaCard && root.lowQuotaThreshold > 0 && metric.remaining < root.lowQuotaThreshold
-                                            readonly property bool showThreshold: quotaCard && root.lowQuotaThreshold > 0 && metric.remaining > root.lowQuotaThreshold
-                                            readonly property real thresholdPercent: root.showUsed ? 100 - root.lowQuotaThreshold : root.lowQuotaThreshold
                                             readonly property color fillColor: lowQuota ? root.dangerColor : root.progressColor
                                             readonly property int precedingQuotas: card.quotaRows.slice(0, index).filter(item => item.remaining !== null).length
                                             readonly property string key: root.metricKey(card.provider, metric, index)
@@ -1303,13 +1300,10 @@ PlasmoidItem {
                                                         Layout.preferredHeight: root.settings.dialDiameter
                                                         style: root.quotaStyle
                                                         ringThickness: root.settings.ringThickness
-                                                        markerThickness: root.markerThickness
                                                         percent: metricItem.displayedPercent
                                                         accent: metricItem.fillColor
                                                         foreground: metricItem.ink
                                                         clockwise: root.settings.ringDirection === 0
-                                                        threshold: metricItem.showThreshold ? metricItem.thresholdPercent : -1
-                                                        markerColor: root.dangerColor
                                                         Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
 
                                                         ColumnLayout {
@@ -1421,15 +1415,6 @@ PlasmoidItem {
                                                         height: parent.height
                                                         radius: Math.min(width, height) / 2
                                                         color: metricItem.fillColor
-                                                    }
-                                                    Rectangle {
-                                                        visible: metricItem.showThreshold
-                                                        width: root.markerThickness
-                                                        height: parent.height
-                                                        x: (parent.width - width) * (root.barClearsFromLeft
-                                                            ? 1 - metricItem.thresholdPercent / 100 : metricItem.thresholdPercent / 100)
-                                                        radius: width / 2
-                                                        color: root.dangerColor
                                                     }
                                                 }
                                                 RowLayout {

@@ -87,6 +87,7 @@ PlasmoidItem {
         && !["inactive", "unauthorized", "codex_login", "codex_missing", "config_invalid", "https_required", "key_missing"].includes(provider.error))
     property bool needsProviderList: true
     property var pendingIds: []
+    property bool pendingManual: false
     property var lastRequests: ({})
     property var manualCooldowns: ({})
     property string pendingCommand: ""
@@ -94,6 +95,8 @@ PlasmoidItem {
     property var sessionUsage: null
     property bool codexWindowOpen: false
     property bool antigravityWindowOpen: false
+    readonly property bool antigravitySignedIn: antigravityWindowOpen && providers.some(provider =>
+        provider.id === "antigravity" && provider.timestamp > 0 && (!provider.error || provider.error === "no_quota"))
     readonly property var antigravityRetryDelays: [2000, 4000, 8000, 12000]
     property int antigravityRetryIndex: 0
     property bool antigravityStarting: false
@@ -128,7 +131,7 @@ PlasmoidItem {
             : id === "antigravity" ? settings.antigravityRefreshMinutes : apiRefreshRules[id.slice(4)]);
     }
 
-    function refresh(ids) {
+    function refresh(ids, manual = false) {
         const args = ids.length ? ["--active", JSON.stringify(ids)] : ["--list-only"];
         const requests = Object.assign({}, lastRequests);
         const now = Date.now();
@@ -136,6 +139,7 @@ PlasmoidItem {
             requests[id] = now;
         lastRequests = requests;
         pendingIds = ids;
+        pendingManual = manual;
         pendingCommand = Backend.command(Qt.resolvedUrl("../code/quotas.py"), args);
         runner.connectSource(pendingCommand);
     }
@@ -166,13 +170,10 @@ PlasmoidItem {
     function requestManualRefresh(id) {
         if (pendingCommand || manualCooldowns[id] || !providerIsOpen(id))
             return;
-        if (id === "antigravity") {
+        if (id === "antigravity")
             antigravityStarting = false;
-            if (refreshMinutes(id) < 0)
-                readSessionUsage();
-        }
         manualCooldowns = Object.assign({}, manualCooldowns, {[id]: Date.now() + 3000});
-        refresh([id]);
+        refresh([id], true);
     }
 
     function finish(source) {
@@ -181,7 +182,7 @@ PlasmoidItem {
         pendingIds = [];
     }
 
-    function applySnapshot(result, ids) {
+    function applySnapshot(result, ids, manual = false) {
         if (!ids.length) {
             globalError = labels[result.configError] || "";
             if (!result.configError) {
@@ -192,7 +193,7 @@ PlasmoidItem {
         }
         if (antigravityStarting && antigravityWindowOpen && refreshMinutes("antigravity") > 0 && ids.includes("antigravity")) {
             const antigravity = result.providers.find(provider => provider.id === "antigravity");
-            const waiting = !antigravity || ["inactive", "antigravity_unavailable", "no_quota", "timeout"].includes(antigravity.error);
+            const waiting = !antigravity || ["antigravity_unavailable", "no_quota", "timeout"].includes(antigravity.error);
             if (waiting && antigravityRetryIndex < antigravityRetryDelays.length) {
                 antigravityRetryIndex++;
                 lastRequests = Object.assign({}, lastRequests, {antigravity: Date.now()});
@@ -214,11 +215,15 @@ PlasmoidItem {
             const provider = results.get(previous.id);
             if (!provider || !providerIsOpen(previous.id))
                 return previous;
+            if (["inactive", "unauthorized", "codex_login"].includes(provider.error))
+                return provider;
             if (provider.error && previous.rows.length)
                 return Object.assign({}, provider, {rows: previous.rows, timestamp: previous.timestamp, stale: true});
             return provider;
         });
         globalError = labels[result.configError] || "";
+        if (manual && ids.includes("antigravity") && antigravitySignedIn && refreshMinutes("antigravity") < 0)
+            readSessionUsage();
     }
 
     function markUnavailable(ids) {
@@ -331,13 +336,15 @@ PlasmoidItem {
     }
 
     onCodexWindowOpenChanged: updateWindowProvider("codex", codexWindowOpen)
-    onAntigravityWindowOpenChanged: {
-        antigravityRetryIndex = 0;
-        antigravityStarting = antigravityWindowOpen;
-        if (!antigravityWindowOpen) {
+    onAntigravitySignedInChanged: {
+        if (!antigravitySignedIn) {
             sessionUsage = null;
             sessionReader.disconnectSource(sessionCommand);
         }
+    }
+    onAntigravityWindowOpenChanged: {
+        antigravityRetryIndex = 0;
+        antigravityStarting = antigravityWindowOpen;
         updateWindowProvider("antigravity", antigravityWindowOpen);
     }
 
@@ -392,11 +399,12 @@ PlasmoidItem {
             if (source !== root.pendingCommand || data["exit code"] === undefined)
                 return;
             const ids = root.pendingIds;
+            const manual = root.pendingManual;
             root.finish(source);
             try {
                 if (Number(data["exit code"]) !== 0)
                     throw new Error();
-                root.applySnapshot(JSON.parse(data.stdout), ids);
+                root.applySnapshot(JSON.parse(data.stdout), ids, manual);
             } catch (error) {
                 root.markUnavailable(ids);
             }
@@ -452,7 +460,7 @@ PlasmoidItem {
             if (data["exit code"] === undefined)
                 return;
             disconnectSource(source);
-            if (!root.antigravityWindowOpen)
+            if (!root.antigravitySignedIn)
                 return;
             try {
                 root.sessionUsage = Number(data["exit code"]) === 0
@@ -485,7 +493,7 @@ PlasmoidItem {
         radius: Kirigami.Units.cornerRadius
 
         Timer {
-            running: panel.visible && root.antigravityWindowOpen && root.refreshMinutes("antigravity") > 0
+            running: panel.visible && root.antigravitySignedIn && root.refreshMinutes("antigravity") > 0
             interval: Math.max(root.settings.antigravitySessionSeconds, root.sessionUsage ? 2 : 10) * 1000
             triggeredOnStart: true
             repeat: true

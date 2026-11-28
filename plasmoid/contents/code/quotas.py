@@ -410,7 +410,7 @@ def antigravity_rows(payload):
 def antigravity_usage():
     endpoints = antigravity_endpoints()
     if not endpoints:
-        raise QuotaError("inactive")
+        raise QuotaError("antigravity_unavailable")
     deadline = time.monotonic() + 12
     metadata = {"metadata": {"ideName": "antigravity", "extensionName": "antigravity",
                              "ideVersion": "unknown", "locale": "en"}}

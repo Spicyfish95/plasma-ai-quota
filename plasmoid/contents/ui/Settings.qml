@@ -18,6 +18,7 @@ Controls.ScrollView {
     property alias cfg_cardLayout: arrangement.currentIndex
     property string cfg_customProgressColor: ""
     readonly property string effectiveColor: ProgressColor.normalize(cfg_customProgressColor)
+    SystemAccent { id: systemColors }
     readonly property real inset: Kirigami.Units.gridUnit
 
     function tr(english, translated) { return chinese ? translated : english; }
@@ -60,7 +61,7 @@ Controls.ScrollView {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.small
                     Layout.preferredHeight: width
                     radius: width / 4
-                    color: page.effectiveColor || Kirigami.Theme.highlightColor
+                    color: page.effectiveColor || systemColors.progressAccent
                     border.color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
                 }
                 Controls.TextField {
@@ -75,7 +76,7 @@ Controls.ScrollView {
                 Controls.Button {
                     text: page.tr("Choose…", "选色…")
                     onClicked: {
-                        picker.selectedColor = page.effectiveColor || Kirigami.Theme.highlightColor;
+                        picker.selectedColor = page.effectiveColor || systemColors.progressAccent;
                         picker.open();
                     }
                 }

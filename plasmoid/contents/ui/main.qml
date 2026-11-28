@@ -55,7 +55,8 @@ PlasmoidItem {
     }
     property var history: Object.create(null)
     property var previousReadings: Object.create(null)
-    readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || Kirigami.Theme.highlightColor
+    readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || systemColors.progressAccent
+    SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
     readonly property string measureLabel: showUsed ? tr("Used", "已用量") : tr("Remaining", "剩余")
     readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)

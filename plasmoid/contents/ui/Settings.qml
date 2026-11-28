@@ -15,8 +15,6 @@ Controls.ScrollView {
 
     readonly property bool chinese: Qt.locale().name.startsWith("zh")
     property alias cfg_refreshMinutes: interval.value
-    property alias cfg_showCodex: codex.checked
-    property alias cfg_showAntigravity: antigravity.checked
     property int cfg_quotaStyle: 0
     property alias cfg_barThickness: barThickness.value
     property alias cfg_ringThickness: ringThickness.value
@@ -82,14 +80,6 @@ Controls.ScrollView {
                 to: 60
                 editable: true
             }
-        }
-        Controls.CheckBox {
-            id: codex
-            text: page.tr("Check Codex subscription quotas", "查询 Codex 订阅额度")
-        }
-        Controls.CheckBox {
-            id: antigravity
-            text: page.tr("Check Antigravity quotas", "查询 Antigravity 配额")
         }
         Kirigami.Separator {
             Layout.fillWidth: true

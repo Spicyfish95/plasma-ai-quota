@@ -83,11 +83,14 @@ PlasmoidItem {
     readonly property string measureLabel: showUsed ? tr("Used", "已用") : tr("Remaining", "剩余")
     readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)
     property bool pendingDiscovery: false
+    property var pendingAppIds: []
     property bool queuedDiscovery: false
+    property var queuedAppIds: []
     property var configIssues: []
     property string pendingCommand: ""
     property string globalError: ""
     property var sessionUsage: null
+    property bool codexWindowOpen: false
     property bool antigravityWindowOpen: false
     readonly property string sessionCommand: Backend.command(Qt.resolvedUrl("../code/session_usage.py"), [])
     readonly property date lastUpdate: new Date(visibleProviders.reduce((timestamp, provider) => provider.rows.length > 0 ? Math.max(timestamp, provider.timestamp * 1000) : timestamp, 0))
@@ -111,42 +114,47 @@ PlasmoidItem {
         return String(value);
     }
 
-    function refresh(discover) {
+    function providerIsOpen(id) {
+        return id === "codex" ? codexWindowOpen : id === "antigravity" ? antigravityWindowOpen : true;
+    }
+
+    function refresh(discover, appIds = []) {
         if (pendingCommand.length > 0) {
             queuedDiscovery = queuedDiscovery || discover;
+            queuedAppIds = [...new Set(queuedAppIds.concat(appIds))];
             return;
         }
         const args = [];
-        if (!settings.showCodex)
+        if (!codexWindowOpen)
             args.push("--no-codex");
-        if (!settings.showAntigravity)
+        if (!antigravityWindowOpen)
             args.push("--no-antigravity");
         if (!discover) {
-            if (activeIds.length === 0)
+            const ids = (appIds.length ? appIds : activeIds).filter(id => providerIsOpen(id));
+            if (ids.length === 0)
                 return;
-            args.push("--active", JSON.stringify(activeIds));
+            args.push("--active", JSON.stringify(ids));
         }
         pendingCommand = Backend.command(Qt.resolvedUrl("../code/quotas.py"), args);
         pendingDiscovery = discover;
+        pendingAppIds = appIds;
         runner.connectSource(pendingCommand);
     }
 
     function finish(source) {
         runner.disconnectSource(source);
         pendingCommand = "";
-        if (queuedDiscovery) {
-            queuedDiscovery = false;
-            refreshAfterCommand.restart();
-        }
+        if (queuedDiscovery || queuedAppIds.length)
+            refreshQueued.restart();
     }
 
-    function applySnapshot(result, discovery) {
+    function applySnapshot(result, discovery, appIds) {
         const previous = Object.create(null);
         for (const provider of providers)
             previous[provider.id] = provider;
-        const entries = [];
+        const entries = appIds.length ? providers.filter(provider => !appIds.includes(provider.id)) : [];
         for (const provider of result.providers) {
-            if ((provider.id === "codex" && !settings.showCodex) || (provider.id === "antigravity" && !settings.showAntigravity))
+            if (!providerIsOpen(provider.id))
                 continue;
             const older = previous[provider.id];
             if (provider.error && older && older.rows.length > 0) {
@@ -156,7 +164,7 @@ PlasmoidItem {
             }
             entries.push(provider);
         }
-        if (result.configError) {
+        if (result.configError && !appIds.length) {
             for (const provider of providers) {
                 if (provider.id.startsWith("api:"))
                     entries.push(Object.assign({}, provider, {
@@ -174,6 +182,8 @@ PlasmoidItem {
         }
         previousReadings = readings;
         providers = entries;
+        if (appIds.length)
+            return;
         if (discovery)
             configIssues = result.configIssues || [];
         else if (result.configIssues?.length)
@@ -290,17 +300,33 @@ PlasmoidItem {
 
     Component.onCompleted: refresh(true)
 
+    onCodexWindowOpenChanged: updateWindowProvider("codex", codexWindowOpen)
+    onAntigravityWindowOpenChanged: updateWindowProvider("antigravity", antigravityWindowOpen)
+
+    function updateWindowProvider(id, open) {
+        if (open)
+            refresh(false, [id]);
+        else
+            providers = providers.filter(provider => provider.id !== id);
+    }
+
     Connections {
         target: root.settings
-        function onShowCodexChanged() {
-            refreshAfterCommand.restart();
-        }
-        function onShowAntigravityChanged() {
-            refreshAfterCommand.restart();
-        }
         function onApiRevisionChanged() {
             root.providers = root.providers.filter(provider => !provider.id.startsWith("api:"));
             refreshAfterCommand.restart();
+        }
+    }
+
+    Timer {
+        id: refreshQueued
+        interval: 100
+        onTriggered: {
+            const discover = root.queuedDiscovery;
+            const appIds = root.queuedAppIds;
+            root.queuedDiscovery = false;
+            root.queuedAppIds = [];
+            root.refresh(discover, discover ? [] : appIds);
         }
     }
 
@@ -333,11 +359,12 @@ PlasmoidItem {
             if (source !== root.pendingCommand || data["exit code"] === undefined)
                 return;
             const discovery = root.pendingDiscovery;
+            const appIds = root.pendingAppIds;
             root.finish(source);
             try {
                 if (Number(data["exit code"]) !== 0)
                     throw new Error();
-                root.applySnapshot(JSON.parse(data.stdout), discovery);
+                root.applySnapshot(JSON.parse(data.stdout), discovery, appIds);
             } catch (error) {
                 root.markUnavailable();
             }
@@ -352,23 +379,38 @@ PlasmoidItem {
         filterByScreen: false
         filterMinimized: false
 
-        function updateAntigravityWindow() {
+        function updateAppWindows() {
+            let codex = false;
+            let antigravity = false;
             for (let row = 0; row < count; row++) {
                 const windowIndex = index(row, 0);
-                const appId = String(data(windowIndex, TaskManager.AbstractTasksModel.AppId)).toLowerCase();
-                if ((appId === "antigravity" || appId === "antigravity.desktop")
-                    && data(windowIndex, TaskManager.AbstractTasksModel.IsWindow)) {
-                    root.antigravityWindowOpen = true;
-                    return;
-                }
+                if (!data(windowIndex, TaskManager.AbstractTasksModel.IsWindow))
+                    continue;
+                const appId = String(data(windowIndex, TaskManager.AbstractTasksModel.AppId))
+                    .toLowerCase().replace(/\s+\(.*\)$/, "").replace(/\.desktop$/, "");
+                codex = codex || appId === "chatgpt" || appId === "codex";
+                antigravity = antigravity || appId === "antigravity";
             }
-            root.antigravityWindowOpen = false;
+            root.codexWindowOpen = codex;
+            root.antigravityWindowOpen = antigravity;
         }
 
-        onCountChanged: updateAntigravityWindow()
-        onDataChanged: updateAntigravityWindow()
-        onModelReset: updateAntigravityWindow()
-        Component.onCompleted: updateAntigravityWindow()
+        onCountChanged: updateAppWindows()
+        onDataChanged: updateAppWindows()
+        onModelReset: updateAppWindows()
+        Component.onCompleted: updateAppWindows()
+    }
+
+    Plasma5Support.DataSource {
+        id: appLauncher
+        engine: "executable"
+        onNewData: (source, data) => {
+            if (data["exit code"] === undefined)
+                return;
+            disconnectSource(source);
+            if (Number(data["exit code"]) !== 0)
+                root.globalError = root.tr("Could not open the desktop app", "无法打开桌面应用");
+        }
     }
 
     Plasma5Support.DataSource {
@@ -471,6 +513,18 @@ PlasmoidItem {
                 Layout.rightMargin: Kirigami.Units.smallSpacing
                 Layout.preferredHeight: 1
                 color: Qt.alpha(root.panelForeground, 0.2)
+            }
+
+            RowLayout {
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                PlasmaComponents.Button {
+                    text: "Codex"
+                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application chatgpt --url codex://launch")
+                }
+                PlasmaComponents.Button {
+                    text: "Antigravity"
+                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application antigravity")
+                }
             }
 
             PlasmaComponents.TabBar {

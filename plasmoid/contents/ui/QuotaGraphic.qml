@@ -55,7 +55,8 @@ Canvas {
         if (style === 1) {
             context.strokeStyle = accent;
             context.beginPath();
-            context.arc(centerX, centerY, radius, start, start + 2 * Math.PI * percent / 100);
+            const sweep = 2 * Math.PI * percent / 100;
+            context.arc(centerX, centerY, radius, start - sweep, start);
             context.stroke();
             return;
         }

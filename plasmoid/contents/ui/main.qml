@@ -21,9 +21,10 @@ PlasmoidItem {
             codex_secondary: tr("Secondary window", "次要窗口"),
             codex_credits: tr("Credits", "积分余额"),
             api_balance: tr("Balance", "余额"),
-            num_model_requests: tr("Requests · 24 h", "近 24 小时请求数"),
-            input_tokens: tr("Input tokens · 24 h", "近 24 小时输入 Token"),
-            output_tokens: tr("Output tokens · 24 h", "近 24 小时输出 Token"),
+            num_model_requests: tr("Requests", "请求数"),
+            input_tokens: tr("Input tokens", "输入 Token"),
+            output_tokens: tr("Output tokens", "输出 Token"),
+            input_cached_tokens: tr("Cached input tokens", "缓存命中 Token"),
             unlimited: tr("Unlimited", "不限"),
             unauthorized: tr("Check the API key and its permissions", "请检查 API 密钥及其权限"),
             connection: tr("Could not reach the server", "无法连接服务器"),
@@ -580,6 +581,8 @@ PlasmoidItem {
                                 required property var modelData
                                 required property int index
                                 readonly property var provider: modelData
+                                readonly property var quotaRows: provider.rows.filter(metric => !metric.usage24h)
+                                readonly property var usageRows: provider.rows.filter(metric => metric.usage24h)
                                 readonly property bool floating: cards.draggingId === provider.id
                                 readonly property int previewIndex: cards.previewOrder.indexOf(provider.id)
                                 readonly property Item previewSlot: previewIndex >= 0 && previewIndex < cardRepeater.count
@@ -716,14 +719,52 @@ PlasmoidItem {
                                         opacity: 0.78
                                     }
 
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        visible: card.usageRows.length > 0
+                                        spacing: Kirigami.Units.smallSpacing
+
+                                        PlasmaComponents.Label {
+                                            Layout.fillWidth: true
+                                            color: root.cardInk
+                                            font.bold: true
+                                            text: card.provider.id === "codex" ? root.tr("Local usage · Last 24 hours", "本机用量 · 近 24 小时")
+                                                : root.tr("Usage · Last 24 hours", "用量 · 近 24 小时")
+                                        }
+                                        Repeater {
+                                            model: card.usageRows
+
+                                            RowLayout {
+                                                id: usageLine
+                                                required property var modelData
+                                                Layout.fillWidth: true
+
+                                                PlasmaComponents.Label {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    color: root.cardInk
+                                                    text: root.rowLabel(usageLine.modelData)
+                                                    wrapMode: Text.Wrap
+                                                }
+                                                PlasmaComponents.Label {
+                                                    color: root.cardInk
+                                                    horizontalAlignment: Text.AlignRight
+                                                    text: root.rowValue(usageLine.modelData)
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     GridLayout {
                                         id: metricsGrid
+                                        visible: card.quotaRows.length > 0
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         uniformCellWidths: true
                                         columnSpacing: grouped ? Kirigami.Units.largeSpacing : Kirigami.Units.smallSpacing
                                         rowSpacing: grouped ? Kirigami.Units.largeSpacing : Kirigami.Units.smallSpacing
-                                        readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
+                                        readonly property int quotaCount: card.quotaRows.filter(metric => metric.remaining !== null).length
                                         readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
                                         readonly property real metricPadding: Kirigami.Units.smallSpacing * 2
                                         readonly property bool modelList: card.provider.id === "antigravity" && !grouped
@@ -732,7 +773,7 @@ PlasmoidItem {
                                             ? root.settings.dialDiameter + metricTextWidth
                                             : Kirigami.Units.gridUnit * (modelList ? 10 : 7)) + 2 * metricPadding
                                         readonly property int columnsThatFit: Math.max(1, Math.floor((card.width - 2 * details.anchors.margins + columnSpacing) / (minimumMetricWidth + columnSpacing)))
-                                        readonly property var groups: root.metricGroups(card.provider.rows)
+                                        readonly property var groups: root.metricGroups(card.quotaRows)
                                         readonly property bool grouped: groups.some(group => group.name.length > 0)
                                         readonly property var positions: {
                                             const positions = [];
@@ -777,7 +818,7 @@ PlasmoidItem {
                                     }
 
                                     Repeater {
-                                        model: card.provider.rows
+                                        model: card.quotaRows
 
                                         delegate: Kirigami.ShadowedRectangle {
                                             id: metricItem
@@ -794,7 +835,7 @@ PlasmoidItem {
                                             readonly property bool lowQuota: quotaCard && root.lowQuotaThreshold > 0 && metric.remaining < root.lowQuotaThreshold
                                             readonly property real thresholdPercent: root.showUsed ? 100 - root.lowQuotaThreshold : root.lowQuotaThreshold
                                             readonly property color fillColor: lowQuota ? root.dangerColor : root.progressColor
-                                            readonly property int precedingQuotas: card.provider.rows.slice(0, index).filter(item => item.remaining !== null).length
+                                            readonly property int precedingQuotas: card.quotaRows.slice(0, index).filter(item => item.remaining !== null).length
                                             readonly property string key: root.metricKey(card.provider, metric, index)
                                             readonly property bool circular: hasQuota && root.circularStyle
                                             readonly property string title: root.rowLabel(metric)

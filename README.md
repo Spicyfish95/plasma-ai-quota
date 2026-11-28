@@ -8,12 +8,14 @@
 
 | 服务 | 显示内容 | 数据来源 |
 | --- | --- | --- |
-| Codex | 账户额度窗口、剩余比例、重置时间和可用积分余额 | 使用当前 ChatGPT 登录的 Codex CLI，通过 `account/rateLimits/read` 读取 |
+| Codex | 账户额度窗口、剩余比例、重置时间、可用积分余额和本机近 24 小时用量 | 使用当前 ChatGPT 登录的 Codex CLI 读取额度，从 `CODEX_HOME`（默认 `~/.codex`）会话日志汇总 Token 用量 |
 | Antigravity | 配额组或模型的剩余比例和重置时间 | 使用正在运行且已登录的 Antigravity 本地服务 |
-| OpenAI | 近 24 小时的模型请求数、输入和输出 Token | `GET /v1/organization/usage/completions`，需要组织管理员密钥 |
+| OpenAI | 近 24 小时的模型请求数、输入、输出和缓存命中 Token | `GET /v1/organization/usage/completions`，需要组织管理员密钥 |
 | DeepSeek | 各币种总余额 | `GET /user/balance` |
 | OpenRouter | 账户剩余积分美元值 | `GET /api/v1/credits`，需要有权读取积分的管理密钥 |
 | 自定义服务 | 余额、额度、剩余比例及重置时间 | 供应商提供的 HTTPS GET JSON 接口 |
+
+用量以「近 24 小时」摘要显示。Codex 请求数按新增用量记录估算，范围限本机日志；缓存命中显示命中的输入 Token 数。仅返回余额的服务商会显示余额，额外用量可通过服务商实际提供的接口与字段配置。
 
 ## 安装
 

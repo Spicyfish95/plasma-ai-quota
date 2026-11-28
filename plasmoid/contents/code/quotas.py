@@ -202,7 +202,71 @@ def codex_usage():
         executable = "/usr/lib/chatgpt/resources/codex"
     if not executable:
         raise QuotaError("inactive")
-    return codex_rows(codex_rpc(executable))
+    rows = codex_rows(codex_rpc(executable))
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+    return rows + codex_local_usage_rows(home, time.time())
+
+
+USAGE_KEYS = ("num_model_requests", "input_tokens", "output_tokens", "input_cached_tokens")
+CODEX_TOKEN_FIELDS = ("input_tokens", "output_tokens", "cached_input_tokens")
+
+
+def usage_rows(totals):
+    return [{**row(metric, value=f"{totals[metric]:,}"), "labelKey": True, "usage24h": True}
+            for metric in USAGE_KEYS if metric in totals]
+
+
+def codex_local_usage_rows(home, now):
+    cutoff = now - 86400
+    totals = dict.fromkeys(USAGE_KEYS, 0)
+    seen = set()
+    has_cache = False
+    for folder in ("sessions", "archived_sessions"):
+        for path in (home / folder).rglob("rollout-*.jsonl"):
+            try:
+                if path.name in seen or path.stat().st_mtime < cutoff:
+                    continue
+                with path.open(encoding="utf-8", errors="replace") as stream:
+                    seen.add(path.name)
+                    previous = None
+                    for line in stream:
+                        if '"token_count"' not in line:
+                            continue
+                        try:
+                            event = json.loads(line)
+                        except (ValueError, RecursionError):
+                            continue
+                        if get(event, "type") != "event_msg" or get(event, "payload", "type") != "token_count":
+                            continue
+                        info = get(event, "payload", "info")
+                        current = tuple(get(info, "total_token_usage", field) for field in CODEX_TOKEN_FIELDS)
+                        if any(type(value) is not int or value < 0 for value in current[:2]):
+                            continue
+                        cache_present = type(current[2]) is int and current[2] >= 0
+                        current = (*current[:2], current[2] if cache_present else 0)
+                        if current == previous:
+                            continue
+                        if previous is not None and all(value >= old for value, old in zip(current, previous)):
+                            delta = tuple(value - old for value, old in zip(current, previous))
+                        else:
+                            last = tuple(get(info, "last_token_usage", field) for field in CODEX_TOKEN_FIELDS)
+                            delta = tuple(min(value, total) if type(value) is int and value >= 0 else 0
+                                          for value, total in zip(last, current))
+                        previous = current
+                        stamp = reset_time(get(event, "timestamp"))
+                        if stamp is None or not cutoff <= stamp <= now or not any(delta):
+                            continue
+                        totals["num_model_requests"] += 1
+                        for metric, amount in zip(USAGE_KEYS[1:], delta):
+                            totals[metric] += amount
+                        has_cache = has_cache or cache_present
+            except OSError:
+                continue
+    if not totals["num_model_requests"]:
+        return []
+    if not has_cache:
+        del totals["input_cached_tokens"]
+    return usage_rows(totals)
 
 
 def flags(arguments):
@@ -483,18 +547,21 @@ def openai_usage_rows(payload):
     buckets = get(payload, "data")
     if not isinstance(buckets, list) or get(payload, "has_more") is True:
         raise QuotaError("invalid_response")
-    totals = dict.fromkeys(("num_model_requests", "input_tokens", "output_tokens"), 0)
+    totals = dict.fromkeys(USAGE_KEYS[:3], 0)
     for bucket in buckets:
         results = get(bucket, "results")
         if not isinstance(results, list):
             raise QuotaError("invalid_response")
         for entry in results:
-            for metric in totals:
+            for metric in USAGE_KEYS[:3]:
                 amount = get(entry, metric)
                 if type(amount) is not int or amount < 0:
                     raise QuotaError("invalid_response")
                 totals[metric] += amount
-    return [{**row(metric, value=f"{value:,}"), "labelKey": True} for metric, value in totals.items()]
+            cached = get(entry, "input_cached_tokens")
+            if type(cached) is int and cached >= 0:
+                totals["input_cached_tokens"] = totals.get("input_cached_tokens", 0) + cached
+    return usage_rows(totals)
 
 
 def api_usage(provider, key):

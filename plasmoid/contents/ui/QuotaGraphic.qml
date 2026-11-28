@@ -60,10 +60,12 @@ Canvas {
             context.moveTo(centerX + (radius - 3) * Math.cos(angle), centerY + (radius - 3) * Math.sin(angle));
             context.lineTo(centerX + (radius + 2) * Math.cos(angle), centerY + (radius + 2) * Math.sin(angle));
         } else {
-            const offset = radius * (1 - 2 * threshold / 100);
-            const edge = centerX + Math.sqrt(Math.max(0, radius * radius - offset * offset));
-            context.moveTo(edge - 6, centerY + offset);
-            context.lineTo(edge + 2, centerY + offset);
+            const innerRadius = radius - 3;
+            const limit = innerRadius * 0.9;
+            const offset = Math.max(-limit, Math.min(limit, waterOffset(radius, threshold)));
+            const halfWidth = Math.min(radius * 0.4, Math.sqrt(innerRadius * innerRadius - offset * offset));
+            context.moveTo(centerX - halfWidth, centerY + offset);
+            context.lineTo(centerX + halfWidth, centerY + offset);
         }
         context.strokeStyle = "white";
         context.lineWidth = 4;
@@ -71,6 +73,10 @@ Canvas {
         context.strokeStyle = markerColor;
         context.lineWidth = 2;
         context.stroke();
+    }
+
+    function waterOffset(radius, value) {
+        return radius * (1 - 2 * value / 100);
     }
 
     function drawFill(context, centerX, centerY, radius, start) {
@@ -86,7 +92,7 @@ Canvas {
         context.beginPath();
         context.arc(centerX, centerY, radius - 2, 0, 2 * Math.PI);
         context.clip();
-        const level = centerY + radius - 2 * radius * percent / 100;
+        const level = centerY + waterOffset(radius, percent);
         const amplitude = Math.min(4, radius * percent / 100, radius * (1 - percent / 100));
         context.fillStyle = Qt.alpha(accent, 0.48);
         context.beginPath();

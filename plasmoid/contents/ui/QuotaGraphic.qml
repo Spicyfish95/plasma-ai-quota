@@ -8,7 +8,6 @@ Canvas {
     required property real percent
     property real phase: 0
     property color accent: Kirigami.Theme.highlightColor
-    property color waterColor: accent
     property color foreground: Kirigami.Theme.textColor
     property bool clockwise: true
     property real threshold: -1
@@ -18,7 +17,6 @@ Canvas {
     onPercentChanged: requestPaint()
     onPhaseChanged: requestPaint()
     onAccentChanged: requestPaint()
-    onWaterColorChanged: requestPaint()
     onForegroundChanged: requestPaint()
     onClockwiseChanged: requestPaint()
     onThresholdChanged: requestPaint()
@@ -84,22 +82,23 @@ Canvas {
     }
 
     function drawWater(context, centerX, centerY, radius) {
+        const color = Qt.alpha(accent, 0.65);
         if (percent > 0)
-            drawWaterSurface(context, centerX, centerY, radius);
-        context.strokeStyle = Qt.alpha(accent, 0.65);
+            drawWaterSurface(context, centerX, centerY, radius, color);
+        context.strokeStyle = color;
         context.beginPath();
         context.arc(centerX, centerY, radius, 0, 2 * Math.PI);
         context.stroke();
     }
 
-    function drawWaterSurface(context, centerX, centerY, radius) {
+    function drawWaterSurface(context, centerX, centerY, radius, color) {
         context.save();
         context.beginPath();
         context.arc(centerX, centerY, radius - context.lineWidth / 2 + 0.25, 0, 2 * Math.PI);
         context.clip();
         const level = centerY + waterOffset(radius, percent);
         const amplitude = Math.min(4, radius * percent / 100, radius * (1 - percent / 100));
-        context.fillStyle = Qt.alpha(waterColor, 0.65);
+        context.fillStyle = color;
         context.beginPath();
         for (let x = 0; x <= width; x += 1) {
             const y = level + amplitude * Math.sin(phase + (x - centerX) / radius * 3);

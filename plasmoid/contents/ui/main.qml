@@ -832,8 +832,7 @@ PlasmoidItem {
                                                         Layout.preferredHeight: metricItem.dialSize
                                                         style: root.quotaStyle
                                                         percent: metricItem.displayedPercent
-                                                        accent: style === 2 ? root.progressColor : metricItem.fillColor
-                                                        waterColor: metricItem.fillColor
+                                                        accent: metricItem.fillColor
                                                         foreground: metricItem.ink
                                                         clockwise: root.settings.ringDirection === 0
                                                         threshold: root.lowQuotaThreshold > 0 ? metricItem.thresholdPercent : -1

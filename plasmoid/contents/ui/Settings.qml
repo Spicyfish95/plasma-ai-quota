@@ -70,9 +70,7 @@ Controls.ScrollView {
         x: page.inset
         spacing: Kirigami.Units.smallSpacing
 
-        Kirigami.Heading {
-            Layout.topMargin: page.inset
-            level: 2
+        SectionHeading {
             text: page.tr("Account refresh", "账户刷新")
         }
         RefreshSettings {
@@ -86,6 +84,7 @@ Controls.ScrollView {
             enabled: page.cfg_codexRefreshMinutes > 0
         }
         RefreshSettings {
+            Layout.topMargin: Kirigami.Units.smallSpacing
             label: page.tr("Automatically refresh Antigravity", "自动刷新 Antigravity")
             minutes: page.cfg_antigravityRefreshMinutes
             onChanged: minutes => page.cfg_antigravityRefreshMinutes = minutes
@@ -95,26 +94,58 @@ Controls.ScrollView {
             label: page.tr("Antigravity session interval (seconds)", "Antigravity 会话统计间隔（秒）")
             enabled: page.cfg_antigravityRefreshMinutes > 0
         }
-        Kirigami.Separator {
-            Layout.fillWidth: true
-            Layout.topMargin: page.inset
-            Layout.bottomMargin: Kirigami.Units.smallSpacing
-        }
-        Kirigami.Heading {
-            level: 2
+
+        SectionHeading {
             text: page.tr("Quota display", "额度显示")
         }
-        GridLayout {
-            columns: 2
-            columnSpacing: page.inset
-            Layout.fillWidth: true
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 25
+        OptionGrid {
             Controls.Label { text: page.tr("Display style", "显示样式") }
             Controls.ComboBox {
                 id: providerDisplay
                 Layout.fillWidth: true
                 model: page.chinese ? ["全局", "标签"] : ["All providers", "Provider tabs"]
             }
+            Controls.Label {
+                text: page.tr("Card layout", "卡片布局")
+                enabled: providerDisplay.currentIndex === 0
+            }
+            Controls.ComboBox {
+                id: arrangement
+                Layout.fillWidth: true
+                enabled: providerDisplay.currentIndex === 0
+                model: page.chinese ? ["纵向排列", "横向排列"] : ["Vertical", "Horizontal"]
+            }
+            Controls.Label { text: page.tr("Measure", "额度计算") }
+            Controls.ComboBox {
+                id: mode
+                Layout.fillWidth: true
+                model: page.chinese ? ["剩余额度", "已用量"] : ["Remaining quota", "Used quota"]
+            }
+            Controls.Label { text: page.tr("Reset time display", "重置时间显示") }
+            Controls.ComboBox {
+                id: resetDisplay
+                Layout.fillWidth: true
+                model: page.chinese ? ["具体日期", "天数倒计时"] : ["Date and time", "Countdown"]
+            }
+            Controls.Label { text: page.tr("Balance symbol", "余额符号") }
+            Controls.ComboBox {
+                id: currency
+                Layout.fillWidth: true
+                model: page.chinese ? ["人民币 ¥", "美元 $"] : ["Yuan ¥", "US dollar $"]
+            }
+            Controls.Label {
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                text: page.tr("The symbol changes the display only. Amounts are not converted.", "切换符号只改变显示，不会换算金额。")
+                wrapMode: Text.Wrap
+                opacity: 0.75
+            }
+        }
+
+        SectionHeading {
+            text: page.tr("Progress graphics", "进度图形")
+        }
+        OptionGrid {
             Controls.Label { text: page.tr("Progress style", "进度样式") }
             Controls.ComboBox {
                 id: style
@@ -123,41 +154,6 @@ Controls.ScrollView {
                     : ["Progress bar", "Circular", "Water level"]
                 currentIndex: page.cfg_quotaStyle === 1 || page.cfg_quotaStyle === 2 ? page.cfg_quotaStyle : 0
                 onActivated: index => page.cfg_quotaStyle = index
-            }
-            Controls.Label { text: page.tr("Reset time display", "重置时间显示") }
-            Controls.ComboBox {
-                id: resetDisplay
-                Layout.fillWidth: true
-                model: page.chinese ? ["具体日期", "天数倒计时"] : ["Date and time", "Countdown"]
-            }
-            Controls.Label { text: page.tr("Bar thickness (px)", "条形粗细（像素）") }
-            ThicknessSlider {
-                id: barThickness
-                label: page.tr("Bar thickness", "条形粗细")
-            }
-            Controls.Label { text: page.tr("Ring thickness (px)", "圆环粗细（像素）") }
-            ThicknessSlider {
-                id: ringThickness
-                label: page.tr("Ring thickness", "圆环粗细")
-            }
-            Controls.Label { text: page.tr("Ring and water diameter (px)", "圆环／水位图直径（像素）") }
-            Controls.SpinBox {
-                id: dialDiameter
-                from: 52
-                to: 120
-                editable: true
-            }
-            Controls.Label { text: page.tr("Bar depletion direction", "条形减少方向") }
-            Controls.ComboBox {
-                id: barDirection
-                Layout.fillWidth: true
-                model: page.chinese ? ["从左向右", "从右向左"] : ["Left to right", "Right to left"]
-            }
-            Controls.Label { text: page.tr("Ring depletion direction", "圆环减少方向") }
-            Controls.ComboBox {
-                id: ringDirection
-                Layout.fillWidth: true
-                model: page.chinese ? ["顺时针", "逆时针"] : ["Clockwise", "Counterclockwise"]
             }
             Controls.Label { text: page.tr("Progress color", "进度颜色") }
             RowLayout {
@@ -192,12 +188,53 @@ Controls.ScrollView {
                     onClicked: page.cfg_customProgressColor = ""
                 }
             }
-            Controls.Label { text: page.tr("Measure", "额度计算") }
-            Controls.ComboBox {
-                id: mode
-                Layout.fillWidth: true
-                model: page.chinese ? ["剩余额度", "已用量"] : ["Remaining quota", "Used quota"]
+            Kirigami.Heading {
+                Layout.columnSpan: 2
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                level: 3
+                text: page.tr("Progress bar", "条形进度")
             }
+            Controls.Label { text: page.tr("Bar thickness (px)", "条形粗细（像素）") }
+            ThicknessSlider {
+                id: barThickness
+                label: page.tr("Bar thickness", "条形粗细")
+            }
+            Controls.Label { text: page.tr("Bar depletion direction", "条形减少方向") }
+            Controls.ComboBox {
+                id: barDirection
+                Layout.fillWidth: true
+                model: page.chinese ? ["从左向右", "从右向左"] : ["Left to right", "Right to left"]
+            }
+            Kirigami.Heading {
+                Layout.columnSpan: 2
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                level: 3
+                text: page.tr("Ring and water level", "圆环与水位")
+            }
+            Controls.Label { text: page.tr("Ring and water diameter (px)", "圆环／水位图直径（像素）") }
+            Controls.SpinBox {
+                id: dialDiameter
+                from: 52
+                to: 120
+                editable: true
+            }
+            Controls.Label { text: page.tr("Ring thickness (px)", "圆环粗细（像素）") }
+            ThicknessSlider {
+                id: ringThickness
+                label: page.tr("Ring thickness", "圆环粗细")
+            }
+            Controls.Label { text: page.tr("Ring depletion direction", "圆环减少方向") }
+            Controls.ComboBox {
+                id: ringDirection
+                Layout.fillWidth: true
+                model: page.chinese ? ["顺时针", "逆时针"] : ["Clockwise", "Counterclockwise"]
+            }
+        }
+
+        SectionHeading {
+            text: page.tr("Low quota warning", "低额度警告")
+        }
+        OptionGrid {
             Controls.Label { text: page.tr("Low remaining quota", "低额度阈值") }
             RowLayout {
                 Layout.fillWidth: true
@@ -243,52 +280,36 @@ Controls.ScrollView {
                     onClicked: page.setWarningColor("")
                 }
             }
-            Controls.Label { text: page.tr("Balance symbol", "余额符号") }
-            Controls.ComboBox {
-                id: currency
-                Layout.fillWidth: true
-                model: page.chinese ? ["人民币 ¥", "美元 $"] : ["Yuan ¥", "US dollar $"]
-            }
-            Controls.Label {
-                text: page.tr("Card layout", "卡片布局")
-                enabled: providerDisplay.currentIndex === 0
-            }
-            Controls.ComboBox {
-                id: arrangement
-                Layout.fillWidth: true
-                enabled: providerDisplay.currentIndex === 0
-                model: page.chinese ? ["纵向排列", "横向排列"] : ["Vertical", "Horizontal"]
-            }
-        }
-        Controls.Label {
-            Layout.fillWidth: true
-            text: page.tr("The symbol changes the display only. Amounts are not converted.", "切换符号只改变显示，不会换算金额。")
-            wrapMode: Text.Wrap
-            opacity: 0.75
         }
 
-        Kirigami.Separator {
-            Layout.fillWidth: true
-            Layout.topMargin: page.inset
-            Layout.bottomMargin: Kirigami.Units.smallSpacing
+        SectionHeading {
+            text: page.tr("Backgrounds", "背景")
         }
         Kirigami.Heading {
-            level: 2
+            level: 3
             text: page.tr("Panel background", "面板背景")
         }
         BackgroundOptions { id: panelBackground }
 
-        Kirigami.Separator {
-            Layout.fillWidth: true
-            Layout.topMargin: page.inset
-            Layout.bottomMargin: Kirigami.Units.smallSpacing
-        }
         Kirigami.Heading {
-            level: 2
+            Layout.topMargin: Kirigami.Units.smallSpacing
+            level: 3
             text: page.tr("Card background", "卡片背景")
         }
         BackgroundOptions { id: cardBackground }
         Item { Layout.preferredHeight: page.inset }
+    }
+
+    component SectionHeading: Kirigami.Heading {
+        Layout.topMargin: page.inset
+        level: 2
+    }
+
+    component OptionGrid: GridLayout {
+        Layout.fillWidth: true
+        Layout.maximumWidth: Kirigami.Units.gridUnit * 25
+        columns: 2
+        columnSpacing: page.inset
     }
 
     component SessionInterval: RowLayout {
@@ -329,7 +350,7 @@ Controls.ScrollView {
         }
     }
 
-    component BackgroundOptions: GridLayout {
+    component BackgroundOptions: OptionGrid {
         id: backgroundOptions
 
         property string tint: "#ffffff"
@@ -337,42 +358,6 @@ Controls.ScrollView {
         property alias alphaPercent: backgroundOpacity.value
         readonly property bool themed: effect === 2
 
-        Layout.fillWidth: true
-        Layout.maximumWidth: Kirigami.Units.gridUnit * 25
-        columns: 2
-        columnSpacing: page.inset
-
-        Controls.Label {
-            text: page.tr("Color", "背景颜色")
-            enabled: !backgroundOptions.themed
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            enabled: !backgroundOptions.themed
-            Rectangle {
-                Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                Layout.preferredHeight: width
-                radius: width / 4
-                color: backgroundOptions.tint
-                border.color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
-            }
-            Controls.TextField {
-                Layout.fillWidth: true
-                text: backgroundOptions.tint
-                placeholderText: "#ffffff"
-                Accessible.name: page.tr("Background color in hex", "背景颜色十六进制值")
-                validator: RegularExpressionValidator { regularExpression: /^#[0-9a-fA-F]{6}$/ }
-                onTextEdited: if (acceptableInput) backgroundOptions.tint = text
-                onEditingFinished: text = Qt.binding(() => backgroundOptions.tint)
-            }
-            Controls.Button {
-                text: page.tr("Choose…", "选色…")
-                onClicked: {
-                    backgroundPicker.selectedColor = backgroundOptions.tint;
-                    backgroundPicker.open();
-                }
-            }
-        }
         Controls.Label { text: page.tr("Effect", "背景效果") }
         Controls.ComboBox {
             id: backgroundEffect
@@ -404,6 +389,37 @@ Controls.ScrollView {
                     : page.tr("Background opacity (%)", "背景不透明度（%）")
             }
             Controls.Label { text: "%" }
+        }
+        Controls.Label {
+            text: page.tr("Color", "背景颜色")
+            enabled: !backgroundOptions.themed
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            enabled: !backgroundOptions.themed
+            Rectangle {
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: width
+                radius: width / 4
+                color: backgroundOptions.tint
+                border.color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
+            }
+            Controls.TextField {
+                Layout.fillWidth: true
+                text: backgroundOptions.tint
+                placeholderText: "#ffffff"
+                Accessible.name: page.tr("Background color in hex", "背景颜色十六进制值")
+                validator: RegularExpressionValidator { regularExpression: /^#[0-9a-fA-F]{6}$/ }
+                onTextEdited: if (acceptableInput) backgroundOptions.tint = text
+                onEditingFinished: text = Qt.binding(() => backgroundOptions.tint)
+            }
+            Controls.Button {
+                text: page.tr("Choose…", "选色…")
+                onClicked: {
+                    backgroundPicker.selectedColor = backgroundOptions.tint;
+                    backgroundPicker.open();
+                }
+            }
         }
         ColorDialog {
             id: backgroundPicker

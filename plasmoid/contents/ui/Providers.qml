@@ -405,7 +405,16 @@ ColumnLayout {
                         maximumLength: 100
                         placeholderText: type.currentText
                     }
-                    Controls.Label { text: page.tr("Usage API", "用量接口类型") }
+                    Controls.CheckBox {
+                        id: providerEnabled
+                        text: page.tr("Refresh this provider", "刷新此服务商")
+                        checked: true
+                    }
+
+                    Controls.Label {
+                        Layout.topMargin: Kirigami.Units.smallSpacing
+                        text: page.tr("Usage API", "用量接口类型")
+                    }
                     Controls.ComboBox {
                         id: type
                         Layout.fillWidth: true
@@ -432,12 +441,31 @@ ColumnLayout {
                         wrapMode: Text.Wrap
                     }
                     Controls.Label {
+                        visible: page.custom
+                        text: page.tr("Metrics (JSON)", "指标映射（JSON）")
+                    }
+                    Controls.TextArea {
+                        id: metrics
+                        visible: page.custom
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: Math.max(implicitHeight, Kirigami.Units.gridUnit * 4)
+                        Accessible.name: page.tr("Metrics (JSON)", "指标映射（JSON）")
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.WrapAnywhere
+                        selectByMouse: true
+                    }
+
+                    Controls.Label {
+                        Layout.topMargin: Kirigami.Units.smallSpacing
+                        text: "API Key"
+                    }
+                    Controls.Label {
                         visible: !page.custom && type.currentIndex !== 1
                         Layout.fillWidth: true
                         text: type.currentIndex === 0 ? page.tr("Use an OpenAI organization admin key.", "请使用 OpenAI 组织管理员密钥。") : page.tr("Use an OpenRouter management key.", "请使用 OpenRouter 管理密钥。")
                         wrapMode: Text.Wrap
                     }
-                    Controls.Label { text: "API Key" }
                     Controls.TextField {
                         id: apiKey
                         Layout.fillWidth: true
@@ -453,26 +481,6 @@ ColumnLayout {
                         text: page.tr("Remove saved key", "移除已保存的密钥")
                         onClicked: if (checked)
                             apiKey.clear()
-                    }
-                    Controls.Label {
-                        visible: page.custom
-                        text: page.tr("Metrics (JSON)", "指标映射（JSON）")
-                    }
-                    Controls.TextArea {
-                        id: metrics
-                        visible: page.custom
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.preferredHeight: Math.max(implicitHeight, Kirigami.Units.gridUnit * 4)
-                        Accessible.name: page.tr("Metrics (JSON)", "指标映射（JSON）")
-                        textFormat: TextEdit.PlainText
-                        wrapMode: TextEdit.WrapAnywhere
-                        selectByMouse: true
-                    }
-                    Controls.CheckBox {
-                        id: providerEnabled
-                        text: page.tr("Refresh this provider", "刷新此服务商")
-                        checked: true
                     }
                 }
             }

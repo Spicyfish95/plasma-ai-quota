@@ -9,8 +9,8 @@ Canvas {
     property real phase: 0
     property color accent: Kirigami.Theme.highlightColor
     property color foreground: Kirigami.Theme.textColor
-    property color waterBorder: Kirigami.Theme.highlightColor
     property bool clockwise: true
+    property bool showUsed: false
     property real threshold: -1
     property color markerColor: Kirigami.Theme.negativeTextColor
 
@@ -19,8 +19,8 @@ Canvas {
     onPhaseChanged: requestPaint()
     onAccentChanged: requestPaint()
     onForegroundChanged: requestPaint()
-    onWaterBorderChanged: requestPaint()
     onClockwiseChanged: requestPaint()
+    onShowUsedChanged: requestPaint()
     onThresholdChanged: requestPaint()
     onMarkerColorChanged: requestPaint()
     onWidthChanged: requestPaint()
@@ -46,13 +46,15 @@ Canvas {
         const start = -Math.PI / 2;
         context.lineWidth = 3;
         context.lineCap = "round";
-        if (style === 2 && percent > 0)
+        if (style === 2) {
             drawWater(context, centerX, centerY, radius);
-        context.strokeStyle = style === 2 ? waterBorder : Qt.alpha(foreground, 0.18);
+            return;
+        }
+        context.strokeStyle = Qt.alpha(foreground, 0.18);
         context.beginPath();
         context.arc(centerX, centerY, radius, 0, 2 * Math.PI);
         context.stroke();
-        if (style === 1 && percent > 0) {
+        if (percent > 0) {
             const sweep = 2 * Math.PI * percent / 100;
             context.strokeStyle = accent;
             context.beginPath();
@@ -66,22 +68,12 @@ Canvas {
     function drawThreshold(context, centerX, centerY, radius, start) {
         context.lineCap = "butt";
         context.beginPath();
-        if (style === 1) {
-            const angle = start + (clockwise ? -1 : 1) * 2 * Math.PI * threshold / 100;
-            context.moveTo(centerX + (radius - 3) * Math.cos(angle), centerY + (radius - 3) * Math.sin(angle));
-            context.lineTo(centerX + (radius + 2) * Math.cos(angle), centerY + (radius + 2) * Math.sin(angle));
-        } else {
-            const limit = radius - 1;
-            const offset = Math.max(-limit, Math.min(limit, waterOffset(radius, threshold)));
-            const halfWidth = Math.sqrt(radius * radius - offset * offset);
-            context.moveTo(centerX - halfWidth, centerY + offset);
-            context.lineTo(centerX + halfWidth, centerY + offset);
-        }
-        if (style === 1) {
-            context.strokeStyle = "white";
-            context.lineWidth = 4;
-            context.stroke();
-        }
+        const angle = start + (clockwise ? -1 : 1) * 2 * Math.PI * threshold / 100;
+        context.moveTo(centerX + (radius - 3) * Math.cos(angle), centerY + (radius - 3) * Math.sin(angle));
+        context.lineTo(centerX + (radius + 2) * Math.cos(angle), centerY + (radius + 2) * Math.sin(angle));
+        context.strokeStyle = "white";
+        context.lineWidth = 4;
+        context.stroke();
         context.strokeStyle = markerColor;
         context.lineWidth = 2;
         context.stroke();
@@ -92,13 +84,37 @@ Canvas {
     }
 
     function drawWater(context, centerX, centerY, radius) {
-        context.save();
+        const normal = Qt.alpha(accent, 0.65);
+        const warning = Qt.alpha(markerColor, 0.65);
+        let colors = normal;
+        if (threshold >= 0) {
+            const boundary = (centerY + waterOffset(radius, threshold)) / height;
+            const above = showUsed ? warning : normal;
+            const below = showUsed ? normal : warning;
+            const gradient = context.createLinearGradient(0, 0, 0, height);
+            gradient.addColorStop(0, above);
+            gradient.addColorStop(boundary - 0.001, above);
+            gradient.addColorStop(boundary + 0.001, below);
+            gradient.addColorStop(1, below);
+            colors = gradient;
+        }
+
+        if (percent > 0)
+            drawWaterSurface(context, centerX, centerY, radius, colors);
+        context.strokeStyle = colors;
         context.beginPath();
         context.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+        context.stroke();
+    }
+
+    function drawWaterSurface(context, centerX, centerY, radius, colors) {
+        context.save();
+        context.beginPath();
+        context.arc(centerX, centerY, radius - context.lineWidth / 2 + 0.25, 0, 2 * Math.PI);
         context.clip();
         const level = centerY + waterOffset(radius, percent);
         const amplitude = Math.min(4, radius * percent / 100, radius * (1 - percent / 100));
-        context.fillStyle = Qt.alpha(accent, 0.48);
+        context.fillStyle = colors;
         context.beginPath();
         for (let x = 0; x <= width; x += 1) {
             const y = level + amplitude * Math.sin(phase + (x - centerX) / radius * 3);

@@ -11,6 +11,9 @@
         <entry name="panelBackgroundColor" type="String"><default>#ffffff</default></entry>
         <entry name="panelBackgroundEffect" type="Int"><default>0</default><min>0</min><max>2</max></entry>
         <entry name="panelBackgroundOpacity" type="Int"><default>75</default><min>0</min><max>100</max></entry>
+        <entry name="cardBackgroundColor" type="String"><default>#ffffff</default></entry>
+        <entry name="cardBackgroundEffect" type="Int"><default>0</default><min>0</min><max>2</max></entry>
+        <entry name="cardBackgroundOpacity" type="Int"><default>75</default><min>0</min><max>100</max></entry>
         <entry name="providerDisplay" type="Int"><default>0</default><min>0</min><max>1</max></entry>
         <entry name="quotaMode" type="Int"><default>0</default><min>0</min><max>1</max></entry>
         <entry name="lowQuotaThreshold" type="Int"><default>20</default><min>0</min><max>100</max></entry>

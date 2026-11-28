@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
@@ -15,9 +17,12 @@ Controls.ScrollView {
     property int cfg_quotaStyle: 0
     property alias cfg_barDirection: barDirection.currentIndex
     property alias cfg_ringDirection: ringDirection.currentIndex
-    property string cfg_panelBackgroundColor: "#ffffff"
-    property alias cfg_panelBackgroundEffect: backgroundEffect.currentIndex
-    property alias cfg_panelBackgroundOpacity: backgroundOpacity.value
+    property alias cfg_panelBackgroundColor: panelBackground.tint
+    property alias cfg_panelBackgroundEffect: panelBackground.effect
+    property alias cfg_panelBackgroundOpacity: panelBackground.alphaPercent
+    property alias cfg_cardBackgroundColor: cardBackground.tint
+    property alias cfg_cardBackgroundEffect: cardBackground.effect
+    property alias cfg_cardBackgroundOpacity: cardBackground.alphaPercent
     property alias cfg_providerDisplay: providerDisplay.currentIndex
     property alias cfg_quotaMode: mode.currentIndex
     property alias cfg_lowQuotaThreshold: threshold.value
@@ -33,6 +38,7 @@ Controls.ScrollView {
     function saveConfig() {
         cfg_customProgressColor = effectiveColor;
         cfg_panelBackgroundColor = ProgressColor.normalize(cfg_panelBackgroundColor) || "#ffffff";
+        cfg_cardBackgroundColor = ProgressColor.normalize(cfg_cardBackgroundColor) || "#ffffff";
         cfg_quotaStyle = style.currentIndex;
     }
 
@@ -47,6 +53,32 @@ Controls.ScrollView {
 
         Kirigami.Heading {
             Layout.topMargin: page.inset
+            level: 2
+            text: page.tr("Refresh", "刷新设置")
+        }
+        RowLayout {
+            Controls.Label { text: page.tr("Interval (minutes)", "刷新间隔（分钟）") }
+            Controls.SpinBox {
+                id: interval
+                from: 1
+                to: 60
+                editable: true
+            }
+        }
+        Controls.CheckBox {
+            id: codex
+            text: page.tr("Check Codex subscription quotas", "查询 Codex 订阅额度")
+        }
+        Controls.CheckBox {
+            id: antigravity
+            text: page.tr("Check Antigravity quotas", "查询 Antigravity 配额")
+        }
+        Kirigami.Separator {
+            Layout.fillWidth: true
+            Layout.topMargin: page.inset
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+        }
+        Kirigami.Heading {
             level: 2
             text: page.tr("Quota display", "额度显示")
         }
@@ -166,58 +198,7 @@ Controls.ScrollView {
             level: 2
             text: page.tr("Panel background", "面板背景")
         }
-        GridLayout {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 25
-            columns: 2
-            columnSpacing: page.inset
-
-            Controls.Label { text: page.tr("Color", "背景颜色") }
-            RowLayout {
-                Layout.fillWidth: true
-                Rectangle {
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                    Layout.preferredHeight: width
-                    radius: width / 4
-                    color: page.cfg_panelBackgroundColor
-                    border.color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
-                }
-                Controls.TextField {
-                    Layout.fillWidth: true
-                    text: page.cfg_panelBackgroundColor
-                    placeholderText: "#ffffff"
-                    Accessible.name: page.tr("Panel background color in hex", "面板背景颜色十六进制值")
-                    validator: RegularExpressionValidator { regularExpression: /^#[0-9a-fA-F]{6}$/ }
-                    onTextEdited: if (acceptableInput) page.cfg_panelBackgroundColor = text
-                    onEditingFinished: text = Qt.binding(() => page.cfg_panelBackgroundColor)
-                }
-                Controls.Button {
-                    text: page.tr("Choose…", "选色…")
-                    onClicked: {
-                        backgroundPicker.selectedColor = page.cfg_panelBackgroundColor;
-                        backgroundPicker.open();
-                    }
-                }
-            }
-            Controls.Label { text: page.tr("Effect", "背景效果") }
-            Controls.ComboBox {
-                id: backgroundEffect
-                Layout.fillWidth: true
-                model: page.chinese ? ["纯色", "半透明", "毛玻璃"] : ["Solid", "Translucent", "Frosted glass"]
-            }
-            Controls.Label { text: page.tr("Opacity", "不透明度") }
-            RowLayout {
-                enabled: backgroundEffect.currentIndex !== 0
-                Controls.SpinBox {
-                    id: backgroundOpacity
-                    from: 0
-                    to: 100
-                    editable: true
-                    Accessible.name: page.tr("Background opacity (%)", "背景不透明度（%）")
-                }
-                Controls.Label { text: "%" }
-            }
-        }
+        BackgroundOptions { id: panelBackground }
 
         Kirigami.Separator {
             Layout.fillWidth: true
@@ -226,26 +207,85 @@ Controls.ScrollView {
         }
         Kirigami.Heading {
             level: 2
-            text: page.tr("Refresh", "刷新设置")
+            text: page.tr("Card background", "卡片背景")
         }
+        BackgroundOptions { id: cardBackground }
+        Item { Layout.preferredHeight: page.inset }
+    }
+
+    component BackgroundOptions: GridLayout {
+        id: backgroundOptions
+
+        property string tint: "#ffffff"
+        property alias effect: backgroundEffect.currentIndex
+        property alias alphaPercent: backgroundOpacity.value
+
+        Layout.fillWidth: true
+        Layout.maximumWidth: Kirigami.Units.gridUnit * 25
+        columns: 2
+        columnSpacing: page.inset
+
+        Controls.Label { text: page.tr("Color", "背景颜色") }
         RowLayout {
-            Controls.Label { text: page.tr("Interval (minutes)", "刷新间隔（分钟）") }
-            Controls.SpinBox {
-                id: interval
-                from: 1
-                to: 60
-                editable: true
+            Layout.fillWidth: true
+            Rectangle {
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: width
+                radius: width / 4
+                color: backgroundOptions.tint
+                border.color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
+            }
+            Controls.TextField {
+                Layout.fillWidth: true
+                text: backgroundOptions.tint
+                placeholderText: "#ffffff"
+                Accessible.name: page.tr("Background color in hex", "背景颜色十六进制值")
+                validator: RegularExpressionValidator { regularExpression: /^#[0-9a-fA-F]{6}$/ }
+                onTextEdited: if (acceptableInput) backgroundOptions.tint = text
+                onEditingFinished: text = Qt.binding(() => backgroundOptions.tint)
+            }
+            Controls.Button {
+                text: page.tr("Choose…", "选色…")
+                onClicked: {
+                    backgroundPicker.selectedColor = backgroundOptions.tint;
+                    backgroundPicker.open();
+                }
             }
         }
-        Controls.CheckBox {
-            id: codex
-            text: page.tr("Check Codex subscription quotas", "查询 Codex 订阅额度")
+        Controls.Label { text: page.tr("Effect", "背景效果") }
+        Controls.ComboBox {
+            id: backgroundEffect
+            Layout.fillWidth: true
+            model: page.chinese ? ["纯色", "半透明", "毛玻璃"] : ["Solid", "Translucent", "Frosted glass"]
         }
-        Controls.CheckBox {
-            id: antigravity
-            text: page.tr("Check Antigravity quotas", "查询 Antigravity 配额")
+        Controls.Label { text: page.tr("Opacity", "不透明度") }
+        RowLayout {
+            Layout.fillWidth: true
+            enabled: backgroundEffect.currentIndex !== 0
+            Controls.Slider {
+                Layout.fillWidth: true
+                from: 0
+                to: 100
+                stepSize: 1
+                value: backgroundOpacity.value
+                onMoved: backgroundOpacity.value = value
+                Accessible.name: page.tr("Adjust background opacity", "拖动调整背景不透明度")
+            }
+            Controls.SpinBox {
+                id: backgroundOpacity
+                from: 0
+                to: 100
+                editable: true
+                Accessible.name: page.tr("Background opacity (%)", "背景不透明度（%）")
+            }
+            Controls.Label { text: "%" }
         }
-        Item { Layout.preferredHeight: page.inset }
+        ColorDialog {
+            id: backgroundPicker
+            title: page.tr("Background color", "背景颜色")
+            options: ColorDialog.DontUseNativeDialog
+            onAccepted: backgroundOptions.tint = ProgressColor.normalize(selectedColor)
+        }
     }
 
     ColorDialog {
@@ -255,10 +295,4 @@ Controls.ScrollView {
         onAccepted: page.cfg_customProgressColor = ProgressColor.normalize(selectedColor)
     }
 
-    ColorDialog {
-        id: backgroundPicker
-        title: page.tr("Panel background color", "面板背景颜色")
-        options: ColorDialog.DontUseNativeDialog
-        onAccepted: page.cfg_panelBackgroundColor = ProgressColor.normalize(selectedColor)
-    }
 }

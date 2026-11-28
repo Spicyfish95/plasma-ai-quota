@@ -63,9 +63,14 @@ PlasmoidItem {
     readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || systemColors.progressAccent
     readonly property color panelInk: "#222222"
     readonly property color panelTint: ProgressColor.normalize(settings.panelBackgroundColor) || "#ffffff"
-    readonly property bool frostedPanel: settings.panelBackgroundEffect === 2
+    readonly property bool frostedBackground: settings.panelBackgroundEffect === 2 || settings.cardBackgroundEffect === 2
     readonly property real panelOpacity: settings.panelBackgroundEffect === 0 ? 1 : settings.panelBackgroundOpacity / 100
     readonly property color panelForeground: Kirigami.ColorUtils.brightnessForColor(panelTint) === Kirigami.ColorUtils.Dark ? "white" : panelInk
+    readonly property color cardTint: ProgressColor.normalize(settings.cardBackgroundColor) || "#ffffff"
+    readonly property real cardOpacity: settings.cardBackgroundEffect === 0 ? 1 : settings.cardBackgroundOpacity / 100
+    readonly property color cardSurface: Qt.alpha(cardTint, cardOpacity)
+    readonly property color cardInk: Kirigami.ColorUtils.brightnessForColor(
+        Kirigami.ColorUtils.tintWithAlpha(panelTint, cardTint, cardOpacity)) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property bool barClearsFromLeft: settings.barDirection === 0
     SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
@@ -82,7 +87,7 @@ PlasmoidItem {
 
     Plasmoid.title: titleText
     Plasmoid.icon: "view-statistics"
-    Plasmoid.backgroundHints: frostedPanel ? PlasmaCore.Types.StandardBackground : PlasmaCore.Types.NoBackground
+    Plasmoid.backgroundHints: frostedBackground ? PlasmaCore.Types.StandardBackground : PlasmaCore.Types.NoBackground
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Planar ? fullRepresentation : compactRepresentation
     toolTipMainText: titleText
     toolTipSubText: tr("Provider balances and reset times", "服务商余额与重置时间")
@@ -580,7 +585,7 @@ PlasmoidItem {
                                 Layout.rightMargin: Kirigami.Units.smallSpacing
                                 implicitHeight: details.implicitHeight + 2 * Kirigami.Units.smallSpacing + 4
                                 radius: Kirigami.Units.smallSpacing * 2
-                                color: "white"
+                                color: root.cardSurface
                                 border.width: 1
                                 border.color: floating ? systemColors.progressAccent : "#d7dce3"
                                 shadow.size: Kirigami.Units.smallSpacing * 2
@@ -614,7 +619,7 @@ PlasmoidItem {
                                     z: 1
                                     visible: !root.tabsMode && root.visibleProviders.length > 1 && (cardHover.hovered || hovered || card.floating)
                                     icon.name: "transform-move"
-                                    icon.color: root.panelInk
+                                    icon.color: root.cardInk
                                     text: root.tr("Drag to reorder", "拖动排序")
                                     display: PlasmaComponents.ToolButton.IconOnly
                                     PlasmaComponents.ToolTip.text: text
@@ -671,14 +676,14 @@ PlasmoidItem {
                                             Layout.fillWidth: true
                                             font.bold: true
                                             text: card.provider.name
-                                            color: root.panelInk
+                                            color: root.cardInk
                                             textFormat: Text.PlainText
                                             elide: Text.ElideRight
                                             Layout.minimumWidth: 0
                                         }
                                         PlasmaComponents.Label {
                                             visible: !!card.provider.stale
-                                            color: root.panelInk
+                                            color: root.cardInk
                                             text: root.tr("As of ", "上次 ") + Qt.formatDateTime(new Date(card.provider.timestamp * 1000), "MM-dd HH:mm")
                                             opacity: 0.75
                                         }
@@ -687,7 +692,7 @@ PlasmoidItem {
                                     PlasmaComponents.Label {
                                         Layout.fillWidth: true
                                         visible: !!card.provider.error
-                                        color: root.panelInk
+                                        color: root.cardInk
                                         text: root.labels[card.provider.error] || card.provider.error || ""
                                         textFormat: Text.PlainText
                                         wrapMode: Text.Wrap
@@ -742,7 +747,7 @@ PlasmoidItem {
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 0
                                                 text: groupHeader.modelData.name
-                                                color: root.panelInk
+                                                color: root.cardInk
                                                 textFormat: Text.PlainText
                                                 font.bold: true
                                                 wrapMode: Text.Wrap
@@ -761,9 +766,10 @@ PlasmoidItem {
                                             readonly property bool hasBalance: typeof metric.balance === "number"
                                             readonly property bool hasQuota: metric.remaining !== null
                                             readonly property bool quotaCard: hasQuota && !hasBalance
-                                            readonly property bool whiteCard: quotaCard || card.provider.id.startsWith("api:")
-                                            readonly property real padding: whiteCard ? metricsGrid.metricPadding : 0
-                                            readonly property color ink: root.panelInk
+                                            readonly property bool apiMetric: card.provider.id.startsWith("api:")
+                                            readonly property bool metricCard: quotaCard && !apiMetric
+                                            readonly property real padding: metricCard || apiMetric ? metricsGrid.metricPadding : 0
+                                            readonly property color ink: root.cardInk
                                             readonly property bool lowQuota: quotaCard && root.lowQuotaThreshold > 0 && metric.remaining < root.lowQuotaThreshold
                                             readonly property real thresholdPercent: root.showUsed ? 100 - root.lowQuotaThreshold : root.lowQuotaThreshold
                                             readonly property color fillColor: lowQuota ? root.dangerColor : root.progressColor
@@ -786,13 +792,13 @@ PlasmoidItem {
                                             Layout.row: metricsGrid.grouped ? metricsGrid.positions[index].row : hasQuota ? Math.floor(precedingQuotas / metricsGrid.columns)
                                                 : Math.ceil(metricsGrid.quotaCount / metricsGrid.columns) + index - precedingQuotas
                                             implicitHeight: metricDetails.implicitHeight + 2 * padding
-                                            color: whiteCard ? "white" : "transparent"
+                                            color: metricCard ? root.cardSurface : "transparent"
                                             radius: Kirigami.Units.cornerRadius
-                                            border.width: whiteCard && !card.provider.id.startsWith("api:") ? 1 : 0
+                                            border.width: metricCard ? 1 : 0
                                             border.color: "#e2e5ea"
-                                            shadow.size: whiteCard ? Kirigami.Units.smallSpacing : 0
+                                            shadow.size: metricCard ? Kirigami.Units.smallSpacing : 0
                                             shadow.yOffset: 1
-                                            shadow.color: whiteCard ? Qt.rgba(0, 0, 0, 0.10) : "transparent"
+                                            shadow.color: metricCard ? Qt.rgba(0, 0, 0, 0.10) : "transparent"
 
                                             Component.onCompleted: {
                                                 const previous = root.previousReadings[key];
@@ -826,10 +832,10 @@ PlasmoidItem {
                                                         Layout.preferredHeight: metricItem.dialSize
                                                         style: root.quotaStyle
                                                         percent: metricItem.displayedPercent
-                                                        accent: metricItem.fillColor
+                                                        accent: style === 2 ? root.progressColor : metricItem.fillColor
                                                         foreground: metricItem.ink
-                                                        waterBorder: systemColors.progressAccent
                                                         clockwise: root.settings.ringDirection === 0
+                                                        showUsed: root.showUsed
                                                         threshold: root.lowQuotaThreshold > 0 ? metricItem.thresholdPercent : -1
                                                         markerColor: root.dangerColor
                                                         Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
@@ -961,12 +967,12 @@ PlasmoidItem {
                                                     Layout.fillWidth: true
                                                     implicitHeight: amountDetails.implicitHeight + 2 * amountDetails.anchors.margins
                                                     radius: Kirigami.Units.cornerRadius
-                                                    color: metricItem.whiteCard ? "transparent" : Qt.alpha(Kirigami.Theme.highlightColor, 0.09)
+                                                    color: metricItem.apiMetric ? "transparent" : Qt.alpha(Kirigami.Theme.highlightColor, 0.09)
 
                                                     ColumnLayout {
                                                         id: amountDetails
                                                         anchors.fill: parent
-                                                        anchors.margins: metricItem.whiteCard ? 0 : Kirigami.Units.smallSpacing
+                                                        anchors.margins: metricItem.apiMetric ? 0 : Kirigami.Units.smallSpacing
                                                         spacing: 1
 
                                                         RowLayout {
@@ -1012,7 +1018,7 @@ PlasmoidItem {
                                             Layout.minimumWidth: 0
                                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                                             text: modelData
-                                            color: root.panelInk
+                                            color: root.cardInk
                                             textFormat: Text.PlainText
                                             wrapMode: Text.Wrap
                                             horizontalAlignment: Text.AlignRight

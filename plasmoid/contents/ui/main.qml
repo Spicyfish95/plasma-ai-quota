@@ -698,7 +698,8 @@ PlasmoidItem {
                 }
             }
         }
-        PlasmaComponents.ToolTip {
+        QuotaToolTip {
+            id: detailToolTip
             parent: badge
             x: 0
             width: badge.detailWidth
@@ -706,11 +707,13 @@ PlasmoidItem {
             visible: badge.hovered && badge.visible
             contentItem: ColumnLayout {
                 PlasmaComponents.Label {
+                    color: detailToolTip.foreground
                     Layout.fillWidth: true
                     font.bold: true
                     text: badge.detailTitle
                 }
                 PlasmaComponents.Label {
+                    color: detailToolTip.foreground
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: badge.title
@@ -724,12 +727,16 @@ PlasmoidItem {
                         required property var modelData
                         Layout.fillWidth: true
                         PlasmaComponents.Label {
+                            color: detailToolTip.foreground
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             wrapMode: Text.Wrap
                             text: detailLine.modelData[0]
                         }
-                        PlasmaComponents.Label { text: detailLine.modelData[1] }
+                        PlasmaComponents.Label {
+                            color: detailToolTip.foreground
+                            text: detailLine.modelData[1]
+                        }
                     }
                 }
             }
@@ -802,16 +809,20 @@ PlasmoidItem {
                     text: root.tr("Open Codex", "打开 Codex")
                     display: PlasmaComponents.ToolButton.IconOnly
                     onClicked: appLauncher.connectSource("/usr/bin/kstart --application chatgpt --url codex://launch")
-                    PlasmaComponents.ToolTip.text: text
-                    PlasmaComponents.ToolTip.visible: hovered
+                    QuotaToolTip {
+                        text: parent.text
+                        visible: parent.hovered
+                    }
                 }
                 PlasmaComponents.ToolButton {
                     icon.name: "antigravity"
                     text: root.tr("Open Antigravity", "打开 Antigravity")
                     display: PlasmaComponents.ToolButton.IconOnly
                     onClicked: appLauncher.connectSource("/usr/bin/kstart --application antigravity")
-                    PlasmaComponents.ToolTip.text: text
-                    PlasmaComponents.ToolTip.visible: hovered
+                    QuotaToolTip {
+                        text: parent.text
+                        visible: parent.hovered
+                    }
                 }
                 PlasmaComponents.ToolButton {
                     icon.name: "configure"
@@ -819,8 +830,10 @@ PlasmoidItem {
                     text: root.tr("Settings", "设置")
                     display: PlasmaComponents.ToolButton.IconOnly
                     onClicked: Plasmoid.internalAction("configure").trigger()
-                    PlasmaComponents.ToolTip.text: text
-                    PlasmaComponents.ToolTip.visible: hovered
+                    QuotaToolTip {
+                        text: parent.text
+                        visible: parent.hovered
+                    }
                 }
             }
 
@@ -868,8 +881,10 @@ PlasmoidItem {
                             color: providerTab.checked ? "#e9eef5" : providerTab.hovered ? "#f3f4f6" : "transparent"
                             border.color: providerTab.activeFocus ? systemColors.progressAccent : "transparent"
                         }
-                        PlasmaComponents.ToolTip.text: providerName
-                        PlasmaComponents.ToolTip.visible: hovered && implicitWidth > width
+                        QuotaToolTip {
+                            text: parent.providerName
+                            visible: parent.hovered && parent.implicitWidth > parent.width
+                        }
                         onClicked: root.selectedProviderId = modelData
                     }
                 }
@@ -1070,8 +1085,10 @@ PlasmoidItem {
                                     icon.color: root.cardInk
                                     text: root.tr("Drag to reorder", "拖动排序")
                                     display: PlasmaComponents.ToolButton.IconOnly
-                                    PlasmaComponents.ToolTip.text: text
-                                    PlasmaComponents.ToolTip.visible: hovered && !reorder.active
+                                    QuotaToolTip {
+                                        text: parent.text
+                                        visible: parent.hovered && !reorder.active
+                                    }
 
                                     DragHandler {
                                         id: reorder
@@ -1135,8 +1152,10 @@ PlasmoidItem {
                                             display: PlasmaComponents.ToolButton.IconOnly
                                             enabled: !card.request.active && !root.manualCooldowns[card.provider.id]
                                             onClicked: root.requestManualRefresh(card.provider.id)
-                                            PlasmaComponents.ToolTip.text: text
-                                            PlasmaComponents.ToolTip.visible: hovered
+                                            QuotaToolTip {
+                                                text: parent.text
+                                                visible: parent.hovered
+                                            }
                                         }
                                         Item { Layout.fillWidth: true; visible: !root.tabsMode }
                                         PlasmaComponents.Label {

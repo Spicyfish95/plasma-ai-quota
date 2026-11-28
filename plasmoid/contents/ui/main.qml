@@ -75,7 +75,7 @@ PlasmoidItem {
     SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
     readonly property int lowQuotaThreshold: settings.lowQuotaThreshold
-    readonly property color dangerColor: Kirigami.Theme.negativeTextColor
+    readonly property color dangerColor: ProgressColor.normalize(settings.customWarningColor) || Kirigami.Theme.negativeTextColor
     readonly property string measureLabel: showUsed ? tr("Used", "已用") : tr("Remaining", "剩余")
     readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)
     property bool pendingDiscovery: false
@@ -833,9 +833,9 @@ PlasmoidItem {
                                                         style: root.quotaStyle
                                                         percent: metricItem.displayedPercent
                                                         accent: style === 2 ? root.progressColor : metricItem.fillColor
+                                                        waterColor: metricItem.fillColor
                                                         foreground: metricItem.ink
                                                         clockwise: root.settings.ringDirection === 0
-                                                        showUsed: root.showUsed
                                                         threshold: root.lowQuotaThreshold > 0 ? metricItem.thresholdPercent : -1
                                                         markerColor: root.dangerColor
                                                         Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
@@ -863,7 +863,7 @@ PlasmoidItem {
                                                                 fontSizeMode: Text.HorizontalFit
                                                                 font.bold: true
                                                                 text: root.formatPercent(Math.round(metricItem.displayedPercent))
-                                                            color: metricItem.lowQuota ? root.dangerColor : metricItem.ink
+                                                            color: dial.style === 1 && metricItem.lowQuota ? root.dangerColor : metricItem.ink
                                                             }
                                                         }
                                                     }

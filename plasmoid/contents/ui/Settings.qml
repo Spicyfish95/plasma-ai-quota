@@ -29,7 +29,9 @@ Controls.ScrollView {
     property alias cfg_balanceCurrency: currency.currentIndex
     property alias cfg_cardLayout: arrangement.currentIndex
     property string cfg_customProgressColor: ""
+    property string cfg_customWarningColor: ""
     readonly property string effectiveColor: ProgressColor.normalize(cfg_customProgressColor)
+    readonly property color warningColor: ProgressColor.normalize(cfg_customWarningColor) || Kirigami.Theme.negativeTextColor
     SystemAccent { id: systemColors }
     readonly property real inset: Kirigami.Units.gridUnit
 
@@ -37,6 +39,7 @@ Controls.ScrollView {
 
     function saveConfig() {
         cfg_customProgressColor = effectiveColor;
+        cfg_customWarningColor = ProgressColor.normalize(cfg_customWarningColor);
         cfg_panelBackgroundColor = ProgressColor.normalize(cfg_panelBackgroundColor) || "#ffffff";
         cfg_cardBackgroundColor = ProgressColor.normalize(cfg_cardBackgroundColor) || "#ffffff";
         cfg_quotaStyle = style.currentIndex;
@@ -164,6 +167,39 @@ Controls.ScrollView {
                     Accessible.name: page.tr("Low remaining quota threshold (%)", "低额度阈值（%）")
                 }
                 Controls.Label { text: page.tr("% (0 disables)", "%（0 关闭）") }
+            }
+            Controls.Label { text: page.tr("Warning color", "警告色") }
+            RowLayout {
+                Layout.fillWidth: true
+
+                Rectangle {
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                    Layout.preferredHeight: width
+                    radius: width / 4
+                    color: page.warningColor
+                    border.color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
+                }
+                Controls.TextField {
+                    Layout.fillWidth: true
+                    text: page.cfg_customWarningColor
+                    placeholderText: page.tr("Theme color", "主题色")
+                    Accessible.name: page.tr("Warning color in hex", "警告色十六进制值")
+                    validator: RegularExpressionValidator { regularExpression: /^(#[0-9a-fA-F]{6})?$/ }
+                    onTextEdited: if (acceptableInput) page.cfg_customWarningColor = text
+                    onEditingFinished: text = Qt.binding(() => page.cfg_customWarningColor)
+                }
+                Controls.Button {
+                    text: page.tr("Choose…", "选色…")
+                    onClicked: {
+                        warningPicker.selectedColor = page.warningColor;
+                        warningPicker.open();
+                    }
+                }
+                Controls.Button {
+                    visible: !!page.cfg_customWarningColor
+                    text: page.tr("Use theme", "恢复主题色")
+                    onClicked: page.cfg_customWarningColor = ""
+                }
             }
             Controls.Label { text: page.tr("Balance symbol", "余额符号") }
             Controls.ComboBox {
@@ -295,4 +331,10 @@ Controls.ScrollView {
         onAccepted: page.cfg_customProgressColor = ProgressColor.normalize(selectedColor)
     }
 
+    ColorDialog {
+        id: warningPicker
+        title: page.tr("Warning color", "警告色")
+        options: ColorDialog.DontUseNativeDialog
+        onAccepted: page.cfg_customWarningColor = ProgressColor.normalize(selectedColor)
+    }
 }

@@ -73,6 +73,8 @@ Codex 使用最近更新的未归档主会话，优先显示客户端里的会�
 
 `0.3.55` 已在 KWin 虚拟显示器验证 Wayland 窗口关闭检测，并在隔离的 Plasma 6 实例验证请求与子进程退出、取消重试、API 独立刷新，以及重新打开后的恢复。后端定向微基准使用 4 MB Codex 日志和 2,200 条 Antigravity 记录，数据未变化时检查中位数约为 0.16 ms，完整解析分别约为 3 ms 和 27 ms。计时范围为后端读取，不含 Python 进程启动。
 
+`0.3.56` 已在隔离的 Plasma 6 实例验证，更新额度时复用已有服务商卡片和标签。双卡片对比中，单个服务商刷新导致的卡片重建由 2 次降为 0 次。会话统计字段相同时复用现有读数，标签切换和移除服务商也已验证。
+
 依赖 KDE Plasma 6（含 Plasma5Support 的 `executable` 数据引擎）和 Python 3。Codex 需要可运行的 `codex` 命令，或 CachyOS 上 ChatGPT 桌面应用随附的 `/usr/lib/chatgpt/resources/codex`。
 
 在项目目录运行：

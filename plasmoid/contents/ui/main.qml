@@ -48,9 +48,10 @@ PlasmoidItem {
     readonly property int quotaStyle: settings.quotaStyle === 1 || settings.quotaStyle === 2 ? settings.quotaStyle : 0
     readonly property bool circularStyle: quotaStyle !== 0
     property string selectedProviderId: ""
+    readonly property var providersById: new Map(providers.map(provider => [provider.id, provider]))
     readonly property var orderedProviders: {
         const order = readProviderOrder(settings.providerOrder);
-        const byId = new Map(providers.map(provider => [provider.id, provider]));
+        const byId = new Map(providersById);
         const sorted = [];
         for (const id of order) {
             if (byId.has(id)) {
@@ -60,8 +61,11 @@ PlasmoidItem {
         }
         return sorted.concat(Array.from(byId.values()));
     }
+    readonly property string orderedProviderIdsKey: JSON.stringify(orderedProviders.map(provider => provider.id))
+    readonly property var orderedProviderIds: JSON.parse(orderedProviderIdsKey)
     readonly property int selectedProviderIndex: Math.max(0, orderedProviders.findIndex(provider => provider.id === selectedProviderId))
     readonly property var visibleProviders: tabsMode ? orderedProviders.slice(selectedProviderIndex, selectedProviderIndex + 1) : orderedProviders
+    readonly property var visibleProviderIds: tabsMode ? orderedProviderIds.slice(selectedProviderIndex, selectedProviderIndex + 1) : orderedProviderIds
     property var previousReadings: Object.create(null)
     readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || systemColors.progressAccent
     readonly property color panelInk: "#222222"
@@ -541,9 +545,11 @@ PlasmoidItem {
     function applySession(id, result) {
         if (result?.unchanged || !providerIsOpen(id))
             return;
-        sessionRevisions = Object.assign({}, sessionRevisions, {[id]: result?.revision || ""});
+        const revision = result?.revision || "";
+        if (revision !== sessionRevisions[id])
+            sessionRevisions = Object.assign({}, sessionRevisions, {[id]: revision});
         const usage = result?.usage ?? null;
-        if (usage !== null || sessionUsages[id] !== null)
+        if (JSON.stringify(usage) !== JSON.stringify(sessionUsages[id]))
             sessionUsages = Object.assign({}, sessionUsages, {[id]: usage});
     }
 
@@ -838,12 +844,12 @@ PlasmoidItem {
                 currentIndex: root.orderedProviders.length ? root.selectedProviderIndex : -1
 
                 Repeater {
-                    model: root.orderedProviders.map(provider => provider.id)
+                    model: root.orderedProviderIds
 
                     PlasmaComponents.TabButton {
                         id: providerTab
                         required property string modelData
-                        readonly property string providerName: root.orderedProviders.find(provider => provider.id === modelData)?.name ?? ""
+                        readonly property string providerName: root.providersById.get(modelData)?.name ?? ""
                         width: Math.min(implicitWidth, panel.width - 4 * Kirigami.Units.smallSpacing)
                         padding: Kirigami.Units.smallSpacing
                         text: providerName.replace(/&/g, "&&")
@@ -1002,13 +1008,14 @@ PlasmoidItem {
 
                         Repeater {
                             id: cardRepeater
-                            model: root.visibleProviders
+                            model: root.visibleProviderIds
 
                             delegate: CardSurface {
                                 id: card
-                                required property var modelData
+                                required property string modelData
                                 required property int index
-                                readonly property var provider: modelData
+                                readonly property var provider: root.providersById.get(modelData)
+                                    ?? {id: modelData, name: "", rows: [], timestamp: 0}
                                 readonly property var request: root.quotaRequest(provider.id)
                                 readonly property var quotaRows: provider.rows.filter(metric => !metric.usage24h)
                                 readonly property var usageRows: provider.rows.filter(metric => metric.usage24h)

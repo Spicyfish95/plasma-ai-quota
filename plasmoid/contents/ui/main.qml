@@ -72,6 +72,8 @@ PlasmoidItem {
     readonly property color cardInk: Kirigami.ColorUtils.brightnessForColor(
         Kirigami.ColorUtils.tintWithAlpha(panelTint, cardTint, cardOpacity)) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property bool barClearsFromLeft: settings.barDirection === 0
+    readonly property int barThickness: Math.min(18, settings.barThickness)
+    readonly property int markerThickness: Math.max(2, settings.markerThickness)
     SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
     readonly property int lowQuotaThreshold: settings.lowQuotaThreshold
@@ -724,9 +726,11 @@ PlasmoidItem {
                                         readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
                                         readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
                                         readonly property real metricPadding: Kirigami.Units.smallSpacing * 2
+                                        readonly property bool modelList: card.provider.id === "antigravity" && !grouped
+                                        readonly property real metricTextWidth: Kirigami.Units.gridUnit * (modelList ? 7.5 : 4.5)
                                         readonly property real minimumMetricWidth: (root.circularStyle
-                                            ? root.settings.dialDiameter + Kirigami.Units.gridUnit * 4.5
-                                            : Kirigami.Units.gridUnit * 7) + 2 * metricPadding
+                                            ? root.settings.dialDiameter + metricTextWidth
+                                            : Kirigami.Units.gridUnit * (modelList ? 10 : 7)) + 2 * metricPadding
                                         readonly property int columnsThatFit: Math.max(1, Math.floor((card.width - 2 * details.anchors.margins + columnSpacing) / (minimumMetricWidth + columnSpacing)))
                                         readonly property var groups: root.metricGroups(card.provider.rows)
                                         readonly property bool grouped: groups.some(group => group.name.length > 0)
@@ -848,7 +852,7 @@ PlasmoidItem {
                                                         Layout.preferredHeight: root.settings.dialDiameter
                                                         style: root.quotaStyle
                                                         ringThickness: root.settings.ringThickness
-                                                        markerThickness: root.settings.markerThickness
+                                                        markerThickness: root.markerThickness
                                                         percent: metricItem.displayedPercent
                                                         accent: metricItem.fillColor
                                                         foreground: metricItem.ink
@@ -867,7 +871,7 @@ PlasmoidItem {
                                                                 Layout.minimumWidth: 0
                                                                 horizontalAlignment: Text.AlignHCenter
                                                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                                minimumPointSize: 6
+                                                                minimumPointSize: 4
                                                                 fontSizeMode: Text.HorizontalFit
                                                                 text: root.measureLabel
                                                                 color: metricItem.ink
@@ -876,7 +880,7 @@ PlasmoidItem {
                                                                 Layout.fillWidth: true
                                                                 Layout.minimumWidth: 0
                                                                 horizontalAlignment: Text.AlignHCenter
-                                                                minimumPointSize: 6
+                                                                minimumPointSize: 4
                                                                 fontSizeMode: Text.HorizontalFit
                                                                 font.bold: true
                                                                 text: root.formatPercent(Math.round(metricItem.displayedPercent))
@@ -954,7 +958,7 @@ PlasmoidItem {
 
                                                 Rectangle {
                                                     Layout.fillWidth: true
-                                                    Layout.preferredHeight: root.settings.barThickness
+                                                    Layout.preferredHeight: root.barThickness
                                                     visible: metricItem.quotaCard && !metricItem.circular
                                                     radius: height / 2
                                                     color: Qt.alpha(metricItem.ink, 0.18)
@@ -969,7 +973,7 @@ PlasmoidItem {
                                                     }
                                                     Rectangle {
                                                         visible: root.lowQuotaThreshold > 0
-                                                        width: root.settings.markerThickness
+                                                        width: root.markerThickness
                                                         height: parent.height
                                                         x: (parent.width - width) * (root.barClearsFromLeft
                                                             ? 1 - metricItem.thresholdPercent / 100 : metricItem.thresholdPercent / 100)

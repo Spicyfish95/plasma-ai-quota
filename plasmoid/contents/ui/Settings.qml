@@ -121,25 +121,19 @@ Controls.ScrollView {
                 onActivated: index => page.cfg_quotaStyle = index
             }
             Controls.Label { text: page.tr("Bar thickness (px)", "条形粗细（像素）") }
-            Controls.SpinBox {
+            ThicknessSlider {
                 id: barThickness
-                from: 2
-                to: 20
-                editable: true
+                label: page.tr("Bar thickness", "条形粗细")
             }
             Controls.Label { text: page.tr("Ring thickness (px)", "圆环粗细（像素）") }
-            Controls.SpinBox {
+            ThicknessSlider {
                 id: ringThickness
-                from: 2
-                to: 14
-                editable: true
+                label: page.tr("Ring thickness", "圆环粗细")
             }
             Controls.Label { text: page.tr("Threshold marker width (px)", "阈值标记粗细（像素）") }
-            Controls.SpinBox {
+            ThicknessSlider {
                 id: markerThickness
-                from: 1
-                to: 10
-                editable: true
+                label: page.tr("Threshold marker width", "阈值标记粗细")
             }
             Controls.Label { text: page.tr("Ring and water diameter (px)", "圆环／水位图直径（像素）") }
             Controls.SpinBox {
@@ -290,6 +284,30 @@ Controls.ScrollView {
         }
         BackgroundOptions { id: cardBackground }
         Item { Layout.preferredHeight: page.inset }
+    }
+
+    component ThicknessSlider: RowLayout {
+        id: thicknessControl
+
+        required property string label
+        property alias value: slider.value
+
+        Layout.fillWidth: true
+
+        Controls.Slider {
+            id: slider
+            Layout.fillWidth: true
+            from: 2
+            to: 18
+            stepSize: 1
+            snapMode: Controls.Slider.SnapAlways
+            Accessible.name: thicknessControl.label
+        }
+        Controls.Label {
+            Layout.minimumWidth: Kirigami.Units.gridUnit * 2
+            horizontalAlignment: Text.AlignRight
+            text: slider.value.toFixed(0)
+        }
     }
 
     component BackgroundOptions: GridLayout {

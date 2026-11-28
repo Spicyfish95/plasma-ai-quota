@@ -160,10 +160,9 @@ def latest_session(directory):
 
 def codex_rollout_usage(stream):
     info = None
-    previous = None
+    previous_output = None
     turn = None
-    request_count = 0
-    output = 0
+    turn_output = 0
     rate = None
     for line in stream:
         if not any(event in line for event in (b'"token_count"', b'"task_started"', b'"task_complete"')):
@@ -178,12 +177,13 @@ def codex_rollout_usage(stream):
         kind = payload["type"]
         if kind == "task_started":
             turn = payload.get("turn_id")
-            request_count = 0
+            turn_output = 0
         elif kind == "task_complete":
             duration = count(payload.get("duration_ms"))
             first_token = count(payload.get("time_to_first_token_ms"))
-            if turn and turn == payload.get("turn_id") and request_count == 1 and duration > first_token > 0 and output:
-                rate = output * 1000 / (duration - first_token)
+            if turn and turn == payload.get("turn_id") and duration and turn_output:
+                elapsed = duration - first_token if first_token < duration else duration
+                rate = turn_output * 1000 / elapsed
             turn = None
         elif kind == "token_count":
             usage = payload.get("info") or {}
@@ -192,10 +192,11 @@ def codex_rollout_usage(stream):
             if not isinstance(total, dict) or not isinstance(last, dict):
                 continue
             info = usage
-            if turn and total != previous:
-                request_count += 1
-                output = count(last.get("output_tokens"))
-            previous = total
+            output = count(total.get("output_tokens"))
+            if turn:
+                turn_output += (output - previous_output if previous_output is not None and output >= previous_output
+                                else count(last.get("output_tokens")))
+            previous_output = output
     if info is None:
         return None
 

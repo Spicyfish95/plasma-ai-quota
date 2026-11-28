@@ -310,6 +310,7 @@ def antigravity_rows(payload):
             buckets = get(group, "buckets")
             if not isinstance(buckets, list):
                 continue
+            group_rows = []
             for bucket in buckets:
                 fraction = number(get(bucket, "remainingFraction"))
                 if fraction is None:
@@ -322,7 +323,9 @@ def antigravity_rows(payload):
                              reset=get(bucket, "resetTime"))
                 if name:
                     metric["quotaGroup"] = name
-                rows.append(metric)
+                group_rows.append(metric)
+            rows.extend(sorted(group_rows, key=lambda metric: not re.search(
+                r"\b(?:five[\s_-]*hour|5[\s_-]*h(?:our)?)\b", metric["label"], re.IGNORECASE)))
     if rows:
         return rows
     models = get(payload, "userStatus", "cascadeModelConfigData", "clientModelConfigs")

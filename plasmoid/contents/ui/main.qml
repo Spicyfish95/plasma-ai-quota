@@ -549,6 +549,53 @@ PlasmoidItem {
                                     cards.resetDrag();
                             }
 
+                            PlasmaComponents.ToolButton {
+                                id: grip
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.margins: Kirigami.Units.smallSpacing + 2
+                                z: 1
+                                visible: root.orderedProviders.length > 1 && (cardHover.hovered || hovered || card.floating)
+                                icon.name: "transform-move"
+                                text: root.tr("Drag to reorder", "拖动排序")
+                                display: PlasmaComponents.ToolButton.IconOnly
+                                PlasmaComponents.ToolTip.text: text
+                                PlasmaComponents.ToolTip.visible: hovered && !reorder.active
+
+                                DragHandler {
+                                    id: reorder
+                                    target: null
+                                    enabled: !cards.settling
+                                    cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                    onCentroidChanged: {
+                                        if (active) {
+                                            cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
+                                            cards.updateTarget();
+                                        }
+                                    }
+                                    onActiveChanged: {
+                                        if (active) {
+                                            cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
+                                            const press = cards.mapFromItem(null, centroid.scenePressPosition);
+                                            cards.pressOffset = Qt.point(press.x - card.x, press.y - card.y);
+                                            cards.targetId = card.provider.id;
+                                            cards.updateTarget();
+                                            cards.draggingId = card.provider.id;
+                                        }
+                                    }
+                                    onGrabChanged: transition => {
+                                        if ((transition === PointerDevice.UngrabExclusive || transition === PointerDevice.CancelGrabExclusive) && cards.draggingId === card.provider.id) {
+                                            if (transition === PointerDevice.CancelGrabExclusive) {
+                                                cards.resetDrag();
+                                            } else {
+                                                cards.settling = true;
+                                                settleTimer.restart();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             ColumnLayout {
                                 id: details
                                 anchors.fill: parent
@@ -557,6 +604,8 @@ PlasmoidItem {
 
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    Layout.minimumHeight: Math.max(Kirigami.Units.gridUnit * 1.6, grip.implicitHeight)
+                                    Layout.rightMargin: root.orderedProviders.length > 1 ? grip.implicitWidth + Kirigami.Units.smallSpacing : 0
 
                                     PlasmaComponents.Label {
                                         Layout.fillWidth: true
@@ -567,52 +616,9 @@ PlasmoidItem {
                                         Layout.minimumWidth: 0
                                     }
                                     PlasmaComponents.Label {
-                                        visible: !!card.provider.stale && !grip.visible
+                                        visible: !!card.provider.stale
                                         text: root.tr("As of ", "上次 ") + Qt.formatDateTime(new Date(card.provider.timestamp * 1000), "MM-dd HH:mm")
                                         opacity: 0.75
-                                    }
-
-                                    PlasmaComponents.ToolButton {
-                                        id: grip
-                                        visible: root.orderedProviders.length > 1 && (cardHover.hovered || hovered || card.floating)
-                                        icon.name: "transform-move"
-                                        text: root.tr("Drag to reorder", "拖动排序")
-                                        display: PlasmaComponents.ToolButton.IconOnly
-                                        PlasmaComponents.ToolTip.text: text
-                                        PlasmaComponents.ToolTip.visible: hovered && !reorder.active
-
-                                        DragHandler {
-                                            id: reorder
-                                            target: null
-                                            enabled: !cards.settling
-                                            cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                            onCentroidChanged: {
-                                                if (active) {
-                                                    cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
-                                                    cards.updateTarget();
-                                                }
-                                            }
-                                            onActiveChanged: {
-                                                if (active) {
-                                                    cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
-                                                    const press = cards.mapFromItem(null, centroid.scenePressPosition);
-                                                    cards.pressOffset = Qt.point(press.x - card.x, press.y - card.y);
-                                                    cards.targetId = card.provider.id;
-                                                    cards.updateTarget();
-                                                    cards.draggingId = card.provider.id;
-                                                }
-                                            }
-                                            onGrabChanged: transition => {
-                                                if ((transition === PointerDevice.UngrabExclusive || transition === PointerDevice.CancelGrabExclusive) && cards.draggingId === card.provider.id) {
-                                                    if (transition === PointerDevice.CancelGrabExclusive) {
-                                                        cards.resetDrag();
-                                                    } else {
-                                                        cards.settling = true;
-                                                        settleTimer.restart();
-                                                    }
-                                                }
-                                            }
-                                        }
                                     }
 
                                 }
@@ -714,6 +720,7 @@ PlasmoidItem {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             visible: !metricItem.hasBalance && metricItem.metric.quotaGroup !== metricItem.metric.label
+                                            Layout.bottomMargin: metricItem.hasQuota ? Kirigami.Units.smallSpacing : 0
                                             text: root.rowLabel(metricItem.metric)
                                             textFormat: Text.PlainText
                                             wrapMode: Text.Wrap
@@ -836,6 +843,7 @@ PlasmoidItem {
                                         text: modelData
                                         textFormat: Text.PlainText
                                         wrapMode: Text.Wrap
+                                        horizontalAlignment: Text.AlignRight
                                         opacity: 0.68
                                     }
                                 }

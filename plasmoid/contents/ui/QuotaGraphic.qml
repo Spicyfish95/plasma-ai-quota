@@ -74,7 +74,7 @@ Canvas {
         context.moveTo(centerX + (radius - halfStroke) * Math.cos(angle), centerY + (radius - halfStroke) * Math.sin(angle));
         context.lineTo(centerX + (radius + halfStroke) * Math.cos(angle), centerY + (radius + halfStroke) * Math.sin(angle));
         context.strokeStyle = markerColor;
-        context.lineWidth = 2;
+        context.lineWidth = 3;
         context.stroke();
     }
 

@@ -968,7 +968,7 @@ PlasmoidItem {
                                                     }
                                                     Rectangle {
                                                         visible: root.lowQuotaThreshold > 0
-                                                        width: 2
+                                                        width: 3
                                                         height: parent.height
                                                         x: (parent.width - width) * (root.barClearsFromLeft
                                                             ? 1 - metricItem.thresholdPercent / 100 : metricItem.thresholdPercent / 100)

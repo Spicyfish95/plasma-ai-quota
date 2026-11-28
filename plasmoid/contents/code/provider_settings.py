@@ -141,7 +141,13 @@ def draft_entry(change, saved):
 
 
 def write_config(path, entries):
-    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as output:
+    prefix = f'.{path.name}-write-'
+    # The caller holds the config lock, so these drafts belong to interrupted writes.
+    for draft in path.parent.glob(f'{prefix}*.tmp'):
+        if draft.is_file():
+            draft.unlink(missing_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, prefix=prefix,
+                                     suffix='.tmp', delete=False) as output:
         temporary = Path(output.name)
         try:
             json.dump({'providers': entries}, output, ensure_ascii=False, indent=2)

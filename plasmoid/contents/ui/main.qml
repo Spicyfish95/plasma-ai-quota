@@ -84,6 +84,7 @@ PlasmoidItem {
     readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)
     property bool pendingDiscovery: false
     property var pendingAppIds: []
+    property bool pendingAntigravity: false
     property bool queuedDiscovery: false
     property var queuedAppIds: []
     property var configIssues: []
@@ -92,6 +93,9 @@ PlasmoidItem {
     property var sessionUsage: null
     property bool codexWindowOpen: false
     property bool antigravityWindowOpen: false
+    readonly property var antigravityRetryDelays: [2000, 4000, 8000, 12000]
+    property int antigravityRetryIndex: 0
+    property bool antigravityStarting: false
     readonly property string sessionCommand: Backend.command(Qt.resolvedUrl("../code/session_usage.py"), [])
     readonly property date lastUpdate: new Date(visibleProviders.reduce((timestamp, provider) => provider.rows.length > 0 ? Math.max(timestamp, provider.timestamp * 1000) : timestamp, 0))
 
@@ -129,15 +133,18 @@ PlasmoidItem {
             args.push("--no-codex");
         if (!antigravityWindowOpen)
             args.push("--no-antigravity");
+        let includesAntigravity = antigravityWindowOpen;
         if (!discover) {
             const ids = (appIds.length ? appIds : activeIds).filter(id => providerIsOpen(id));
             if (ids.length === 0)
                 return;
             args.push("--active", JSON.stringify(ids));
+            includesAntigravity = ids.includes("antigravity");
         }
         pendingCommand = Backend.command(Qt.resolvedUrl("../code/quotas.py"), args);
         pendingDiscovery = discover;
         pendingAppIds = appIds;
+        pendingAntigravity = includesAntigravity;
         runner.connectSource(pendingCommand);
     }
 
@@ -148,7 +155,19 @@ PlasmoidItem {
             refreshQueued.restart();
     }
 
-    function applySnapshot(result, discovery, appIds) {
+    function applySnapshot(result, discovery, appIds, includesAntigravity) {
+        if (antigravityStarting && antigravityWindowOpen && includesAntigravity) {
+            const antigravity = result.providers.find(provider => provider.id === "antigravity");
+            const waiting = !antigravity || ["antigravity_unavailable", "no_quota", "timeout"].includes(antigravity.error);
+            if (waiting && antigravityRetryIndex < antigravityRetryDelays.length) {
+                antigravityStartupRetry.interval = antigravityRetryDelays[antigravityRetryIndex++];
+                antigravityStartupRetry.restart();
+                result.providers = result.providers.filter(provider => provider.id !== "antigravity");
+            } else {
+                antigravityStarting = false;
+                antigravityStartupRetry.stop();
+            }
+        }
         const previous = Object.create(null);
         for (const provider of providers)
             previous[provider.id] = provider;
@@ -301,7 +320,14 @@ PlasmoidItem {
     Component.onCompleted: refresh(true)
 
     onCodexWindowOpenChanged: updateWindowProvider("codex", codexWindowOpen)
-    onAntigravityWindowOpenChanged: updateWindowProvider("antigravity", antigravityWindowOpen)
+    onAntigravityWindowOpenChanged: {
+        antigravityStartupRetry.stop();
+        antigravityRetryIndex = 0;
+        antigravityStarting = antigravityWindowOpen;
+        if (!antigravityWindowOpen)
+            queuedAppIds = queuedAppIds.filter(id => id !== "antigravity");
+        updateWindowProvider("antigravity", antigravityWindowOpen);
+    }
 
     function updateWindowProvider(id, open) {
         if (open)
@@ -337,6 +363,11 @@ PlasmoidItem {
     }
 
     Timer {
+        id: antigravityStartupRetry
+        onTriggered: root.refresh(false, ["antigravity"])
+    }
+
+    Timer {
         interval: Math.max(1, root.settings.refreshMinutes) * 60000
         running: root.activeIds.length > 0 && !root.pendingCommand
         repeat: true
@@ -360,11 +391,12 @@ PlasmoidItem {
                 return;
             const discovery = root.pendingDiscovery;
             const appIds = root.pendingAppIds;
+            const includesAntigravity = root.pendingAntigravity;
             root.finish(source);
             try {
                 if (Number(data["exit code"]) !== 0)
                     throw new Error();
-                root.applySnapshot(JSON.parse(data.stdout), discovery, appIds);
+                root.applySnapshot(JSON.parse(data.stdout), discovery, appIds, includesAntigravity);
             } catch (error) {
                 root.markUnavailable();
             }

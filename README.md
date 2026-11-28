@@ -27,6 +27,10 @@
 
 `0.3.39` 已在同一桌面确认两个应用图标显示在设置按钮左侧，额度卡片从标题栏分隔线下方开始。
 
+Antigravity 刚打开、额度服务仍在初始化时，小部件会只对 Antigravity 短间隔重试，最多四次。重试期间暂缓显示启动错误，拿到额度后立即显示并恢复常规刷新。关闭窗口会取消后续启动重试。
+
+`0.3.40` 已在 CachyOS 的 Plasma 6 桌面验证 Antigravity 冷启动后自动显示额度。定向测试覆盖启动失败、重试上限和成功后停止重试。
+
 依赖 KDE Plasma 6（含 Plasma5Support 的 `executable` 数据引擎）和 Python 3。Codex 需要可运行的 `codex` 命令，或 CachyOS 上 ChatGPT 桌面应用随附的 `/usr/lib/chatgpt/resources/codex`。
 
 在项目目录运行：

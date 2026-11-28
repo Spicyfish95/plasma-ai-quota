@@ -10,6 +10,7 @@ import selectors
 import shutil
 import signal
 import ssl
+import stat
 import subprocess
 import time
 import urllib.error
@@ -239,8 +240,34 @@ def process_ports(process):
     return sorted(ports)
 
 
+def antigravity_hubs():
+    directory = Path.home() / ".gemini" / "antigravity" / "daemon"
+    hubs = {}
+    for path in directory.glob("hub_*.json"):
+        try:
+            descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(descriptor, "rb") as stream:
+                mode = os.fstat(stream.fileno())
+                if not stat.S_ISREG(mode.st_mode) or mode.st_uid != os.getuid() or mode.st_mode & 0o077:
+                    continue
+                hub = json.loads(stream.read(16385))
+            pid = get(hub, "pid")
+            token = get(hub, "csrfToken")
+            if type(pid) is not int or pid <= 0 or not isinstance(token, str) or not re.fullmatch(r"[!-~]{1,512}", token):
+                continue
+            endpoints = hubs.setdefault(pid, [])
+            for scheme in ("https", "http"):
+                port = get(hub, scheme + "Port")
+                if type(port) is int and 0 < port <= 65535:
+                    endpoints.append((scheme, port, token))
+        except (OSError, ValueError, RecursionError):
+            continue
+    return hubs
+
+
 def antigravity_endpoints():
     endpoints = []
+    hubs = antigravity_hubs()
     processes = sorted(Path("/proc").iterdir(), key=lambda path: int(path.name) if path.name.isdecimal() else 0,
                        reverse=True)
     for process in processes:
@@ -257,13 +284,16 @@ def antigravity_endpoints():
                        (any("antigravity" in part for part in binary.parts[:-1]) or "antigravity" in app_data))
             cli = binary.name in ("agy", "antigravity-cli", "antigravity_cli")
             token = options.get("--csrf_token", "")
-            if not cli and not (desktop and token):
+            if not cli and not (desktop and (token or int(process.name) in hubs)):
                 continue
             ports = process_ports(process)
         except (OSError, ValueError):
             continue
-        for port in ports:
-            endpoints.extend((scheme, port, token) for scheme in ("https", "http"))
+        if desktop:
+            endpoints.extend(endpoint for endpoint in hubs.get(int(process.name), []) if endpoint[1] in ports)
+        if token or cli:
+            for port in ports:
+                endpoints.extend((scheme, port, token) for scheme in ("https", "http"))
     return list(dict.fromkeys(endpoints))
 
 

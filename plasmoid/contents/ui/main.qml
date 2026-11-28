@@ -426,7 +426,8 @@ PlasmoidItem {
                     id: cards
                     Layout.fillWidth: true
                     readonly property real minimumCardWidth: Kirigami.Units.gridUnit * 8
-                    columns: root.horizontalCards ? Math.max(1, Math.min(root.visibleProviders.length,
+                    readonly property int compactCardCount: root.visibleProviders.filter(provider => !needsFullRow(provider)).length
+                    columns: root.horizontalCards ? Math.max(1, Math.min(compactCardCount,
                         Math.floor((scroller.availableWidth + columnSpacing) / (minimumCardWidth + columnSpacing)))) : 1
                     uniformCellWidths: true
                     columnSpacing: Kirigami.Units.smallSpacing
@@ -442,7 +443,7 @@ PlasmoidItem {
                         let row = 0;
                         let column = 0;
                         for (const provider of root.visibleProviders) {
-                            if (provider.rows.some(metric => metric.quotaGroup)) {
+                            if (needsFullRow(provider)) {
                                 if (column > 0)
                                     row++;
                                 slots.push({row: row++, column: 0, span: columns});
@@ -469,6 +470,12 @@ PlasmoidItem {
                         if (from >= 0 && to >= 0 && from !== to)
                             ids.splice(to, 0, ids.splice(from, 1)[0]);
                         return ids;
+                    }
+
+                    function needsFullRow(provider) {
+                        return provider.rows.some(metric => metric.quotaGroup)
+                            || ((provider.id === "antigravity" || provider.id === "codex")
+                                && provider.rows.filter(metric => metric.remaining !== null).length > 1);
                     }
 
                     function resetDrag() {
@@ -540,7 +547,6 @@ PlasmoidItem {
                             Layout.row: cards.cardSlots[index]?.row ?? 0
                             Layout.column: cards.cardSlots[index]?.column ?? 0
                             Layout.columnSpan: cards.cardSlots[index]?.span ?? 1
-                            Layout.fillHeight: root.horizontalCards
                             Layout.minimumWidth: 0
                             Layout.preferredWidth: cards.minimumCardWidth
                             Layout.alignment: Qt.AlignTop
@@ -954,8 +960,6 @@ PlasmoidItem {
                                     }
                                 }
                                 }
-
-                                Item { Layout.fillHeight: true }
 
                                 Repeater {
                                     model: root.resetLines(card.provider.rows)

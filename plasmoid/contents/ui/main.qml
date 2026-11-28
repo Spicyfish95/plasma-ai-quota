@@ -61,6 +61,7 @@ PlasmoidItem {
     readonly property var visibleProviders: tabsMode ? orderedProviders.slice(selectedProviderIndex, selectedProviderIndex + 1) : orderedProviders
     property var previousReadings: Object.create(null)
     readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || systemColors.progressAccent
+    readonly property color panelInk: "#222222"
     SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
     readonly property int lowQuotaThreshold: settings.lowQuotaThreshold
@@ -76,7 +77,7 @@ PlasmoidItem {
 
     Plasmoid.title: titleText
     Plasmoid.icon: "view-statistics"
-    Plasmoid.backgroundHints: PlasmaCore.Types.DefaultBackground | PlasmaCore.Types.ConfigurableBackground
+    Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Planar ? fullRepresentation : compactRepresentation
     toolTipMainText: titleText
     toolTipSubText: tr("Provider balances and reset times", "服务商余额与重置时间")
@@ -325,674 +326,713 @@ PlasmoidItem {
         onClicked: root.expanded = !root.expanded
     }
 
-    fullRepresentation: ColumnLayout {
+    fullRepresentation: Rectangle {
+        id: panel
         Layout.minimumWidth: Kirigami.Units.gridUnit * 12
         Layout.minimumHeight: Kirigami.Units.gridUnit * 9
         Layout.preferredWidth: Kirigami.Units.gridUnit * (root.horizontalCards ? 33 : 19)
         Layout.preferredHeight: Kirigami.Units.gridUnit * 21
-        spacing: Kirigami.Units.smallSpacing
+        color: "white"
+        radius: Kirigami.Units.cornerRadius
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: Kirigami.Units.smallSpacing
-            Layout.rightMargin: Kirigami.Units.smallSpacing
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.smallSpacing
 
-            Kirigami.Heading {
+            RowLayout {
                 Layout.fillWidth: true
-                level: 2
-                text: root.titleText
-            }
-            PlasmaComponents.BusyIndicator {
-                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                running: root.pendingCommand.length > 0
-                visible: running
-            }
-            PlasmaComponents.ToolButton {
-                icon.name: "configure"
-                text: root.tr("Settings", "设置")
-                display: PlasmaComponents.ToolButton.IconOnly
-                onClicked: Plasmoid.internalAction("configure").trigger()
-                PlasmaComponents.ToolTip.text: text
-                PlasmaComponents.ToolTip.visible: hovered
-            }
-            PlasmaComponents.ToolButton {
-                icon.name: "view-refresh"
-                text: root.tr("Refresh", "刷新")
-                display: PlasmaComponents.ToolButton.IconOnly
-                enabled: !root.pendingCommand
-                onClicked: root.refresh(true)
-                PlasmaComponents.ToolTip.text: text
-                PlasmaComponents.ToolTip.visible: hovered
-            }
-        }
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                Layout.rightMargin: Kirigami.Units.smallSpacing
 
-        PlasmaComponents.TabBar {
-            id: providerTabs
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            Layout.leftMargin: Kirigami.Units.smallSpacing
-            Layout.rightMargin: Kirigami.Units.smallSpacing
-            visible: root.tabsMode && root.orderedProviders.length > 0
-            clip: true
-            currentIndex: root.orderedProviders.length ? root.selectedProviderIndex : -1
+                Kirigami.Heading {
+                    Layout.fillWidth: true
+                    level: 2
+                    text: root.titleText
+                    color: root.panelInk
+                }
+                PlasmaComponents.BusyIndicator {
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                    running: root.pendingCommand.length > 0
+                    visible: running
+                }
+                PlasmaComponents.ToolButton {
+                    icon.name: "configure"
+                    icon.color: root.panelInk
+                    text: root.tr("Settings", "设置")
+                    display: PlasmaComponents.ToolButton.IconOnly
+                    onClicked: Plasmoid.internalAction("configure").trigger()
+                    PlasmaComponents.ToolTip.text: text
+                    PlasmaComponents.ToolTip.visible: hovered
+                }
+                PlasmaComponents.ToolButton {
+                    icon.name: "view-refresh"
+                    icon.color: root.panelInk
+                    text: root.tr("Refresh", "刷新")
+                    display: PlasmaComponents.ToolButton.IconOnly
+                    enabled: !root.pendingCommand
+                    onClicked: root.refresh(true)
+                    PlasmaComponents.ToolTip.text: text
+                    PlasmaComponents.ToolTip.visible: hovered
+                }
+            }
 
-            Repeater {
-                model: root.orderedProviders.map(provider => provider.id)
+            PlasmaComponents.TabBar {
+                id: providerTabs
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                Layout.rightMargin: Kirigami.Units.smallSpacing
+                visible: root.tabsMode && root.orderedProviders.length > 0
+                clip: true
+                currentIndex: root.orderedProviders.length ? root.selectedProviderIndex : -1
 
-                PlasmaComponents.TabButton {
-                    id: providerTab
-                    required property string modelData
-                    readonly property string providerName: root.orderedProviders.find(provider => provider.id === modelData)?.name ?? ""
-                    width: Math.min(implicitWidth, providerTabs.availableWidth)
-                    text: providerName.replace(/&/g, "&&")
-                    Accessible.name: providerName
-                    contentItem: PlasmaComponents.Label {
-                        text: providerTab.providerName
+                Repeater {
+                    model: root.orderedProviders.map(provider => provider.id)
+
+                    PlasmaComponents.TabButton {
+                        id: providerTab
+                        required property string modelData
+                        readonly property string providerName: root.orderedProviders.find(provider => provider.id === modelData)?.name ?? ""
+                        width: Math.min(implicitWidth, panel.width - 4 * Kirigami.Units.smallSpacing)
+                        padding: Kirigami.Units.smallSpacing
+                        text: providerName.replace(/&/g, "&&")
+                        Accessible.name: providerName
+                        contentItem: PlasmaComponents.Label {
+                            text: providerTab.providerName
+                            color: root.panelInk
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.bold: providerTab.checked
+                        }
+                        background: Rectangle {
+                            radius: Kirigami.Units.cornerRadius
+                            color: providerTab.checked ? "#e9eef5" : providerTab.hovered ? "#f3f4f6" : "transparent"
+                            border.color: providerTab.activeFocus ? systemColors.progressAccent : "transparent"
+                        }
+                        PlasmaComponents.ToolTip.text: providerName
+                        PlasmaComponents.ToolTip.visible: hovered && implicitWidth > width
+                        onClicked: root.selectedProviderId = modelData
+                    }
+                }
+            }
+
+            PlasmaComponents.ScrollView {
+                id: scroller
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: availableWidth
+                PlasmaComponents.ScrollBar.horizontal.policy: PlasmaComponents.ScrollBar.AlwaysOff
+
+                ColumnLayout {
+                    width: scroller.contentWidth
+                    spacing: Kirigami.Units.smallSpacing
+
+                    Item { Layout.preferredHeight: Kirigami.Units.smallSpacing / 2 }
+
+                    PlasmaComponents.Label {
+                        Layout.fillWidth: true
+                        Layout.margins: Kirigami.Units.smallSpacing
+                        visible: root.globalError.length > 0 || root.providers.length === 0
+                        text: root.globalError || (root.pendingCommand ? root.tr("Reading quotas…", "正在读取额度…") : root.tr("Enable a signed-in Codex or Antigravity account, or add an API provider in settings.", "在设置中启用已登录的 Codex 或 Antigravity，或添加 API 服务商。"))
                         textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        font.bold: providerTab.checked
+                        wrapMode: Text.Wrap
+                        color: root.panelInk
                     }
-                    PlasmaComponents.ToolTip.text: providerName
-                    PlasmaComponents.ToolTip.visible: hovered && implicitWidth > width
-                    onClicked: root.selectedProviderId = modelData
-                }
-            }
-        }
 
-        PlasmaComponents.ScrollView {
-            id: scroller
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            contentWidth: availableWidth
-            PlasmaComponents.ScrollBar.horizontal.policy: PlasmaComponents.ScrollBar.AlwaysOff
-
-            ColumnLayout {
-                width: scroller.contentWidth
-                spacing: Kirigami.Units.smallSpacing
-
-                PlasmaComponents.Label {
-                    Layout.fillWidth: true
-                    Layout.margins: Kirigami.Units.smallSpacing
-                    visible: root.globalError.length > 0 || root.providers.length === 0
-                    text: root.globalError || (root.pendingCommand ? root.tr("Reading quotas…", "正在读取额度…") : root.tr("Enable a signed-in Codex or Antigravity account, or add an API provider in settings.", "在设置中启用已登录的 Codex 或 Antigravity，或添加 API 服务商。"))
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                }
-
-                GridLayout {
-                    id: cards
-                    Layout.fillWidth: true
-                    readonly property real minimumCardWidth: Kirigami.Units.gridUnit * 8
-                    readonly property int compactCardCount: root.visibleProviders.filter(provider => !needsFullRow(provider)).length
-                    columns: root.horizontalCards ? Math.max(1, Math.min(compactCardCount,
-                        Math.floor((scroller.availableWidth + columnSpacing) / (minimumCardWidth + columnSpacing)))) : 1
-                    uniformCellWidths: true
-                    columnSpacing: Kirigami.Units.smallSpacing
-                    rowSpacing: Kirigami.Units.smallSpacing
-                    property string draggingId: ""
-                    property string targetId: ""
-                    property point pointerInViewport: Qt.point(0, 0)
-                    property point pressOffset: Qt.point(0, 0)
-                    property point pointerInGrid: Qt.point(0, 0)
-                    property bool settling: false
-                    readonly property var cardSlots: {
-                        const slots = [];
-                        let row = 0;
-                        let column = 0;
-                        for (const provider of root.visibleProviders) {
-                            if (needsFullRow(provider)) {
-                                if (column > 0)
-                                    row++;
-                                slots.push({row: row++, column: 0, span: columns});
-                                column = 0;
-                            } else {
-                                slots.push({row: row, column: column++, span: 1});
-                                if (column === columns) {
+                    GridLayout {
+                        id: cards
+                        Layout.fillWidth: true
+                        readonly property real minimumCardWidth: Kirigami.Units.gridUnit * 8
+                        readonly property int compactCardCount: root.visibleProviders.filter(provider => !needsFullRow(provider)).length
+                        columns: root.horizontalCards ? Math.max(1, Math.min(compactCardCount,
+                            Math.floor((scroller.availableWidth + columnSpacing) / (minimumCardWidth + columnSpacing)))) : 1
+                        uniformCellWidths: true
+                        columnSpacing: Kirigami.Units.smallSpacing
+                        rowSpacing: Kirigami.Units.smallSpacing
+                        property string draggingId: ""
+                        property string targetId: ""
+                        property point pointerInViewport: Qt.point(0, 0)
+                        property point pressOffset: Qt.point(0, 0)
+                        property point pointerInGrid: Qt.point(0, 0)
+                        property bool settling: false
+                        readonly property var cardSlots: {
+                            const slots = [];
+                            let row = 0;
+                            let column = 0;
+                            for (const provider of root.visibleProviders) {
+                                if (needsFullRow(provider)) {
+                                    if (column > 0)
+                                        row++;
+                                    slots.push({row: row++, column: 0, span: columns});
                                     column = 0;
-                                    row++;
-                                }
-                            }
-                        }
-                        for (let index = 0; index < slots.length; index++) {
-                            const slot = slots[index];
-                            if (slot.column === 0 && (index === slots.length - 1 || slots[index + 1].row !== slot.row))
-                                slot.span = columns;
-                        }
-                        return slots;
-                    }
-                    readonly property var previewOrder: {
-                        const ids = root.visibleProviders.map(provider => provider.id);
-                        const from = ids.indexOf(draggingId);
-                        const to = ids.indexOf(targetId);
-                        if (from >= 0 && to >= 0 && from !== to)
-                            ids.splice(to, 0, ids.splice(from, 1)[0]);
-                        return ids;
-                    }
-
-                    function needsFullRow(provider) {
-                        return provider.rows.some(metric => metric.quotaGroup)
-                            || ((provider.id === "antigravity" || provider.id === "codex")
-                                && provider.rows.filter(metric => metric.remaining !== null).length > 1);
-                    }
-
-                    function resetDrag() {
-                        settleTimer.stop();
-                        draggingId = "";
-                        targetId = "";
-                        settling = false;
-                    }
-
-                    function updateTarget() {
-                        const point = mapFromItem(scroller, pointerInViewport);
-                        pointerInGrid = point;
-                        let closest = Infinity;
-                        for (let index = 0; index < cardRepeater.count; index++) {
-                            const item = cardRepeater.itemAt(index);
-                            if (!item)
-                                continue;
-                            const dx = Math.max(item.x - point.x, 0, point.x - item.x - item.width);
-                            const dy = Math.max(item.y - point.y, 0, point.y - item.y - item.height);
-                            const distance = dx * dx + dy * dy;
-                            if (distance < closest) {
-                                closest = distance;
-                                targetId = item.provider.id;
-                            }
-                        }
-                    }
-
-                    Timer {
-                        running: cards.draggingId.length > 0 && !cards.settling
-                        repeat: true
-                        interval: 30
-                        onTriggered: {
-                            const viewport = scroller.contentItem as Flickable;
-                            const coordinate = cards.pointerInViewport.y;
-                            const extent = viewport.height;
-                            const step = coordinate < 24 ? -12 : coordinate > extent - 24 ? 12 : 0;
-                            if (!step)
-                                return;
-                            viewport.contentY = Math.max(0, Math.min(viewport.contentHeight - viewport.height, viewport.contentY + step));
-                            cards.updateTarget();
-                        }
-                    }
-
-                    Timer {
-                        id: settleTimer
-                        interval: 170
-                        onTriggered: {
-                            const sourceId = cards.draggingId;
-                            const targetId = cards.targetId;
-                            cards.resetDrag();
-                            root.moveProvider(sourceId, targetId);
-                        }
-                    }
-
-                    Repeater {
-                        id: cardRepeater
-                        model: root.visibleProviders
-
-                        delegate: Rectangle {
-                            id: card
-                            required property var modelData
-                            required property int index
-                            readonly property var provider: modelData
-                            readonly property bool floating: cards.draggingId === provider.id
-                            readonly property int previewIndex: cards.previewOrder.indexOf(provider.id)
-                            readonly property Item previewSlot: previewIndex >= 0 && previewIndex < cardRepeater.count
-                                ? cardRepeater.itemAt(previewIndex) : null
-                            Layout.fillWidth: true
-                            Layout.row: cards.cardSlots[index]?.row ?? 0
-                            Layout.column: cards.cardSlots[index]?.column ?? 0
-                            Layout.columnSpan: cards.cardSlots[index]?.span ?? 1
-                            Layout.minimumWidth: 0
-                            Layout.preferredWidth: cards.minimumCardWidth
-                            Layout.alignment: Qt.AlignTop
-                            Layout.leftMargin: Kirigami.Units.smallSpacing
-                            Layout.rightMargin: Kirigami.Units.smallSpacing
-                            implicitHeight: details.implicitHeight + 2 * Kirigami.Units.smallSpacing + 4
-                            radius: Kirigami.Units.smallSpacing * 2
-                            color: floating ? Kirigami.Theme.backgroundColor : Qt.alpha(Kirigami.Theme.textColor, 0.055)
-                            border.color: floating ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, 0.12)
-                            z: floating ? 1 : 0
-                            transform: Translate {
-                                x: card.floating && !cards.settling ? cards.pointerInGrid.x - cards.pressOffset.x - card.x
-                                    : (card.previewSlot?.x ?? card.x) - card.x
-                                y: card.floating && !cards.settling ? cards.pointerInGrid.y - cards.pressOffset.y - card.y
-                                    : (card.previewSlot?.y ?? card.y) - card.y
-                                Behavior on x {
-                                    enabled: cards.draggingId.length > 0 && (!card.floating || cards.settling)
-                                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-                                }
-                                Behavior on y {
-                                    enabled: cards.draggingId.length > 0 && (!card.floating || cards.settling)
-                                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-                                }
-                            }
-                            Component.onDestruction: {
-                                if (cards.draggingId === provider.id)
-                                    cards.resetDrag();
-                            }
-
-                            PlasmaComponents.ToolButton {
-                                id: grip
-                                anchors.top: parent.top
-                                anchors.right: parent.right
-                                anchors.margins: Kirigami.Units.smallSpacing + 2
-                                z: 1
-                                visible: !root.tabsMode && root.visibleProviders.length > 1 && (cardHover.hovered || hovered || card.floating)
-                                icon.name: "transform-move"
-                                text: root.tr("Drag to reorder", "拖动排序")
-                                display: PlasmaComponents.ToolButton.IconOnly
-                                PlasmaComponents.ToolTip.text: text
-                                PlasmaComponents.ToolTip.visible: hovered && !reorder.active
-
-                                DragHandler {
-                                    id: reorder
-                                    target: null
-                                    enabled: !cards.settling
-                                    cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                    onCentroidChanged: {
-                                        if (active) {
-                                            cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
-                                            cards.updateTarget();
-                                        }
+                                } else {
+                                    slots.push({row: row, column: column++, span: 1});
+                                    if (column === columns) {
+                                        column = 0;
+                                        row++;
                                     }
-                                    onActiveChanged: {
-                                        if (active) {
-                                            cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
-                                            const press = cards.mapFromItem(null, centroid.scenePressPosition);
-                                            cards.pressOffset = Qt.point(press.x - card.x, press.y - card.y);
-                                            cards.targetId = card.provider.id;
-                                            cards.updateTarget();
-                                            cards.draggingId = card.provider.id;
-                                        }
+                                }
+                            }
+                            for (let index = 0; index < slots.length; index++) {
+                                const slot = slots[index];
+                                if (slot.column === 0 && (index === slots.length - 1 || slots[index + 1].row !== slot.row))
+                                    slot.span = columns;
+                            }
+                            return slots;
+                        }
+                        readonly property var previewOrder: {
+                            const ids = root.visibleProviders.map(provider => provider.id);
+                            const from = ids.indexOf(draggingId);
+                            const to = ids.indexOf(targetId);
+                            if (from >= 0 && to >= 0 && from !== to)
+                                ids.splice(to, 0, ids.splice(from, 1)[0]);
+                            return ids;
+                        }
+
+                        function needsFullRow(provider) {
+                            return provider.rows.some(metric => metric.quotaGroup)
+                                || ((provider.id === "antigravity" || provider.id === "codex")
+                                    && provider.rows.filter(metric => metric.remaining !== null).length > 1);
+                        }
+
+                        function resetDrag() {
+                            settleTimer.stop();
+                            draggingId = "";
+                            targetId = "";
+                            settling = false;
+                        }
+
+                        function updateTarget() {
+                            const point = mapFromItem(scroller, pointerInViewport);
+                            pointerInGrid = point;
+                            let closest = Infinity;
+                            for (let index = 0; index < cardRepeater.count; index++) {
+                                const item = cardRepeater.itemAt(index);
+                                if (!item)
+                                    continue;
+                                const dx = Math.max(item.x - point.x, 0, point.x - item.x - item.width);
+                                const dy = Math.max(item.y - point.y, 0, point.y - item.y - item.height);
+                                const distance = dx * dx + dy * dy;
+                                if (distance < closest) {
+                                    closest = distance;
+                                    targetId = item.provider.id;
+                                }
+                            }
+                        }
+
+                        Timer {
+                            running: cards.draggingId.length > 0 && !cards.settling
+                            repeat: true
+                            interval: 30
+                            onTriggered: {
+                                const viewport = scroller.contentItem as Flickable;
+                                const coordinate = cards.pointerInViewport.y;
+                                const extent = viewport.height;
+                                const step = coordinate < 24 ? -12 : coordinate > extent - 24 ? 12 : 0;
+                                if (!step)
+                                    return;
+                                viewport.contentY = Math.max(0, Math.min(viewport.contentHeight - viewport.height, viewport.contentY + step));
+                                cards.updateTarget();
+                            }
+                        }
+
+                        Timer {
+                            id: settleTimer
+                            interval: 170
+                            onTriggered: {
+                                const sourceId = cards.draggingId;
+                                const targetId = cards.targetId;
+                                cards.resetDrag();
+                                root.moveProvider(sourceId, targetId);
+                            }
+                        }
+
+                        Repeater {
+                            id: cardRepeater
+                            model: root.visibleProviders
+
+                            delegate: Kirigami.ShadowedRectangle {
+                                id: card
+                                required property var modelData
+                                required property int index
+                                readonly property var provider: modelData
+                                readonly property bool floating: cards.draggingId === provider.id
+                                readonly property int previewIndex: cards.previewOrder.indexOf(provider.id)
+                                readonly property Item previewSlot: previewIndex >= 0 && previewIndex < cardRepeater.count
+                                    ? cardRepeater.itemAt(previewIndex) : null
+                                Layout.fillWidth: true
+                                Layout.row: cards.cardSlots[index]?.row ?? 0
+                                Layout.column: cards.cardSlots[index]?.column ?? 0
+                                Layout.columnSpan: cards.cardSlots[index]?.span ?? 1
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: cards.minimumCardWidth
+                                Layout.alignment: Qt.AlignTop
+                                Layout.leftMargin: Kirigami.Units.smallSpacing
+                                Layout.rightMargin: Kirigami.Units.smallSpacing
+                                implicitHeight: details.implicitHeight + 2 * Kirigami.Units.smallSpacing + 4
+                                radius: Kirigami.Units.smallSpacing * 2
+                                color: "white"
+                                border.width: 1
+                                border.color: floating ? systemColors.progressAccent : "#d7dce3"
+                                shadow.size: Kirigami.Units.smallSpacing * 2
+                                shadow.yOffset: 2
+                                shadow.color: Qt.rgba(0, 0, 0, floating ? 0.22 : 0.14)
+                                z: floating ? 1 : 0
+                                transform: Translate {
+                                    x: card.floating && !cards.settling ? cards.pointerInGrid.x - cards.pressOffset.x - card.x
+                                        : (card.previewSlot?.x ?? card.x) - card.x
+                                    y: card.floating && !cards.settling ? cards.pointerInGrid.y - cards.pressOffset.y - card.y
+                                        : (card.previewSlot?.y ?? card.y) - card.y
+                                    Behavior on x {
+                                        enabled: cards.draggingId.length > 0 && (!card.floating || cards.settling)
+                                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
                                     }
-                                    onGrabChanged: transition => {
-                                        if ((transition === PointerDevice.UngrabExclusive || transition === PointerDevice.CancelGrabExclusive) && cards.draggingId === card.provider.id) {
-                                            if (transition === PointerDevice.CancelGrabExclusive) {
-                                                cards.resetDrag();
-                                            } else {
-                                                cards.settling = true;
-                                                settleTimer.restart();
+                                    Behavior on y {
+                                        enabled: cards.draggingId.length > 0 && (!card.floating || cards.settling)
+                                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                                    }
+                                }
+                                Component.onDestruction: {
+                                    if (cards.draggingId === provider.id)
+                                        cards.resetDrag();
+                                }
+
+                                PlasmaComponents.ToolButton {
+                                    id: grip
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    anchors.margins: Kirigami.Units.smallSpacing + 2
+                                    z: 1
+                                    visible: !root.tabsMode && root.visibleProviders.length > 1 && (cardHover.hovered || hovered || card.floating)
+                                    icon.name: "transform-move"
+                                    icon.color: root.panelInk
+                                    text: root.tr("Drag to reorder", "拖动排序")
+                                    display: PlasmaComponents.ToolButton.IconOnly
+                                    PlasmaComponents.ToolTip.text: text
+                                    PlasmaComponents.ToolTip.visible: hovered && !reorder.active
+
+                                    DragHandler {
+                                        id: reorder
+                                        target: null
+                                        enabled: !cards.settling
+                                        cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                        onCentroidChanged: {
+                                            if (active) {
+                                                cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
+                                                cards.updateTarget();
+                                            }
+                                        }
+                                        onActiveChanged: {
+                                            if (active) {
+                                                cards.pointerInViewport = scroller.mapFromItem(null, centroid.scenePosition);
+                                                const press = cards.mapFromItem(null, centroid.scenePressPosition);
+                                                cards.pressOffset = Qt.point(press.x - card.x, press.y - card.y);
+                                                cards.targetId = card.provider.id;
+                                                cards.updateTarget();
+                                                cards.draggingId = card.provider.id;
+                                            }
+                                        }
+                                        onGrabChanged: transition => {
+                                            if ((transition === PointerDevice.UngrabExclusive || transition === PointerDevice.CancelGrabExclusive) && cards.draggingId === card.provider.id) {
+                                                if (transition === PointerDevice.CancelGrabExclusive) {
+                                                    cards.resetDrag();
+                                                } else {
+                                                    cards.settling = true;
+                                                    settleTimer.restart();
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            ColumnLayout {
-                                id: details
-                                anchors.fill: parent
-                                anchors.margins: Kirigami.Units.smallSpacing + 2
-                                spacing: Kirigami.Units.smallSpacing
-
-                                RowLayout {
-                                    visible: !root.tabsMode || !!card.provider.stale
-                                    Layout.fillWidth: true
-                                    Layout.minimumHeight: root.tabsMode ? 0 : Math.max(Kirigami.Units.gridUnit * 1.6, grip.implicitHeight)
-                                    Layout.rightMargin: !root.tabsMode && root.visibleProviders.length > 1 ? grip.implicitWidth + Kirigami.Units.smallSpacing : 0
-
-                                    PlasmaComponents.Label {
-                                        visible: !root.tabsMode
-                                        Layout.fillWidth: true
-                                        font.bold: true
-                                        text: card.provider.name
-                                        textFormat: Text.PlainText
-                                        elide: Text.ElideRight
-                                        Layout.minimumWidth: 0
-                                    }
-                                    PlasmaComponents.Label {
-                                        visible: !!card.provider.stale
-                                        text: root.tr("As of ", "上次 ") + Qt.formatDateTime(new Date(card.provider.timestamp * 1000), "MM-dd HH:mm")
-                                        opacity: 0.75
-                                    }
-                                }
-
-                                PlasmaComponents.Label {
-                                    Layout.fillWidth: true
-                                    visible: !!card.provider.error
-                                    text: root.labels[card.provider.error] || card.provider.error || ""
-                                    textFormat: Text.PlainText
-                                    wrapMode: Text.Wrap
-                                    opacity: 0.78
-                                }
-
-                                GridLayout {
-                                    id: metricsGrid
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    uniformCellWidths: true
-                                    columnSpacing: grouped ? Kirigami.Units.largeSpacing : Kirigami.Units.smallSpacing
-                                    rowSpacing: grouped ? Kirigami.Units.largeSpacing : Kirigami.Units.smallSpacing
-                                    readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
-                                    readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
-                                    readonly property real metricPadding: Kirigami.Units.smallSpacing * 2
-                                    readonly property real minimumMetricWidth: Kirigami.Units.gridUnit * (root.circularStyle ? 7.5 : 7) + 2 * metricPadding
-                                    readonly property int columnsThatFit: Math.max(1, Math.floor((card.width - 2 * details.anchors.margins + columnSpacing) / (minimumMetricWidth + columnSpacing)))
-                                    readonly property var groups: root.metricGroups(card.provider.rows)
-                                    readonly property bool grouped: groups.some(group => group.name.length > 0)
-                                    readonly property var positions: {
-                                        const positions = [];
-                                        let row = 0;
-                                        groups.forEach(group => {
-                                            if (group.name)
-                                                row++;
-                                            group.indexes.forEach((index, column) => {
-                                                positions[index] = {row: row + Math.floor(column / columns), column: column % columns,
-                                                    span: group.name ? 1 : columns};
-                                            });
-                                            row += Math.ceil(group.indexes.length / columns);
-                                        });
-                                        return positions;
-                                    }
-                                    columns: Math.min(columnsThatFit, grouped ? Math.max(1, ...groups.map(group => group.indexes.length))
-                                        : accountQuota ? Math.max(1, quotaCount) : 1)
-
-                                Repeater {
-                                    model: metricsGrid.grouped ? metricsGrid.groups : []
+                                ColumnLayout {
+                                    id: details
+                                    anchors.fill: parent
+                                    anchors.margins: Kirigami.Units.smallSpacing + 2
+                                    spacing: Kirigami.Units.smallSpacing
 
                                     RowLayout {
-                                        id: groupHeader
-                                        required property var modelData
-                                        visible: !!modelData.name
-                                        Layout.row: metricsGrid.positions[modelData.indexes[0]].row - (visible ? 1 : 0)
-                                        Layout.column: 0
-                                        Layout.columnSpan: metricsGrid.columns
+                                        visible: !root.tabsMode || !!card.provider.stale
                                         Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
+                                        Layout.minimumHeight: root.tabsMode ? 0 : Math.max(Kirigami.Units.gridUnit * 1.6, grip.implicitHeight)
+                                        Layout.rightMargin: !root.tabsMode && root.visibleProviders.length > 1 ? grip.implicitWidth + Kirigami.Units.smallSpacing : 0
 
                                         PlasmaComponents.Label {
+                                            visible: !root.tabsMode
                                             Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            text: groupHeader.modelData.name
-                                            textFormat: Text.PlainText
                                             font.bold: true
-                                            wrapMode: Text.Wrap
+                                            text: card.provider.name
+                                            color: root.panelInk
+                                            textFormat: Text.PlainText
+                                            elide: Text.ElideRight
+                                            Layout.minimumWidth: 0
+                                        }
+                                        PlasmaComponents.Label {
+                                            visible: !!card.provider.stale
+                                            color: root.panelInk
+                                            text: root.tr("As of ", "上次 ") + Qt.formatDateTime(new Date(card.provider.timestamp * 1000), "MM-dd HH:mm")
+                                            opacity: 0.75
                                         }
                                     }
-                                }
 
-                                Repeater {
-                                    model: card.provider.rows
+                                    PlasmaComponents.Label {
+                                        Layout.fillWidth: true
+                                        visible: !!card.provider.error
+                                        color: root.panelInk
+                                        text: root.labels[card.provider.error] || card.provider.error || ""
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.Wrap
+                                        opacity: 0.78
+                                    }
 
-                                    delegate: Rectangle {
-                                        id: metricItem
-                                        required property var modelData
-                                        required property int index
-                                        readonly property var metric: modelData
-                                        readonly property bool hasBalance: typeof metric.balance === "number"
-                                        readonly property bool hasQuota: metric.remaining !== null
-                                        readonly property bool quotaCard: hasQuota && !hasBalance
-                                        readonly property bool whiteCard: quotaCard || card.provider.id.startsWith("api:")
-                                        readonly property real padding: whiteCard ? metricsGrid.metricPadding : 0
-                                        readonly property color ink: whiteCard ? "#222222" : Kirigami.Theme.textColor
-                                        readonly property bool lowQuota: quotaCard && root.lowQuotaThreshold > 0 && metric.remaining < root.lowQuotaThreshold
-                                        readonly property real thresholdPercent: root.showUsed ? 100 - root.lowQuotaThreshold : root.lowQuotaThreshold
-                                        readonly property color fillColor: lowQuota ? root.dangerColor : root.progressColor
-                                        readonly property int precedingQuotas: card.provider.rows.slice(0, index).filter(item => item.remaining !== null).length
-                                        readonly property string key: root.metricKey(card.provider, metric, index)
-                                        readonly property bool circular: hasQuota && root.circularStyle
-                                        readonly property string title: root.rowLabel(metric)
-                                        readonly property string resetText: metric.reset === null
-                                            ? root.tr("No reset information", "无重置信息")
-                                            : root.tr("Reset ", "重置于 ") + Qt.formatDateTime(new Date(metric.reset * 1000), "MM-dd HH:mm")
-                                        readonly property real dialSize: Math.round(Kirigami.Units.gridUnit * 3.15)
-                                        readonly property real targetPercent: hasQuota ? root.gaugeValue(metric) : 0
-                                        property real displayedPercent: 0
-                                        property bool ready: false
+                                    GridLayout {
+                                        id: metricsGrid
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        Layout.alignment: Qt.AlignBottom
-                                        Layout.columnSpan: metricsGrid.grouped ? metricsGrid.positions[index].span : hasQuota ? 1 : metricsGrid.columns
-                                        Layout.column: metricsGrid.grouped ? metricsGrid.positions[index].column : hasQuota ? precedingQuotas % metricsGrid.columns : 0
-                                        Layout.row: metricsGrid.grouped ? metricsGrid.positions[index].row : hasQuota ? Math.floor(precedingQuotas / metricsGrid.columns)
-                                            : Math.ceil(metricsGrid.quotaCount / metricsGrid.columns) + index - precedingQuotas
-                                        implicitHeight: metricDetails.implicitHeight + 2 * padding
-                                        color: whiteCard ? "white" : "transparent"
-                                        radius: Kirigami.Units.cornerRadius
-
-                                        Component.onCompleted: {
-                                            const previous = root.previousReadings[key];
-                                            displayedPercent = previous === undefined ? targetPercent : (root.showUsed ? 100 - previous : previous);
-                                            ready = true;
-                                            displayedPercent = targetPercent;
+                                        uniformCellWidths: true
+                                        columnSpacing: grouped ? Kirigami.Units.largeSpacing : Kirigami.Units.smallSpacing
+                                        rowSpacing: grouped ? Kirigami.Units.largeSpacing : Kirigami.Units.smallSpacing
+                                        readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
+                                        readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
+                                        readonly property real metricPadding: Kirigami.Units.smallSpacing * 2
+                                        readonly property real minimumMetricWidth: Kirigami.Units.gridUnit * (root.circularStyle ? 7.5 : 7) + 2 * metricPadding
+                                        readonly property int columnsThatFit: Math.max(1, Math.floor((card.width - 2 * details.anchors.margins + columnSpacing) / (minimumMetricWidth + columnSpacing)))
+                                        readonly property var groups: root.metricGroups(card.provider.rows)
+                                        readonly property bool grouped: groups.some(group => group.name.length > 0)
+                                        readonly property var positions: {
+                                            const positions = [];
+                                            let row = 0;
+                                            groups.forEach(group => {
+                                                if (group.name)
+                                                    row++;
+                                                group.indexes.forEach((index, column) => {
+                                                    positions[index] = {row: row + Math.floor(column / columns), column: column % columns,
+                                                        span: group.name ? 1 : columns};
+                                                });
+                                                row += Math.ceil(group.indexes.length / columns);
+                                            });
+                                            return positions;
                                         }
-                                        onTargetPercentChanged: if (ready) displayedPercent = targetPercent
-                                        Behavior on displayedPercent {
-                                            enabled: metricItem.ready
-                                            NumberAnimation { duration: 380; easing.type: Easing.InOutCubic }
-                                        }
+                                        columns: Math.min(columnsThatFit, grouped ? Math.max(1, ...groups.map(group => group.indexes.length))
+                                            : accountQuota ? Math.max(1, quotaCount) : 1)
 
-                                        ColumnLayout {
-                                            id: metricDetails
-                                            anchors.fill: parent
-                                            anchors.margins: metricItem.padding
-                                            spacing: 2
+                                    Repeater {
+                                        model: metricsGrid.grouped ? metricsGrid.groups : []
 
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Layout.minimumWidth: 0
-                                                visible: !metricItem.hasBalance
-                                                Layout.bottomMargin: metricItem.hasQuota ? Kirigami.Units.smallSpacing : 0
-                                                spacing: Kirigami.Units.smallSpacing
-
-                                                QuotaGraphic {
-                                                    id: dial
-                                                    visible: metricItem.circular
-                                                    Layout.preferredWidth: metricItem.dialSize
-                                                    Layout.preferredHeight: metricItem.dialSize
-                                                    style: root.quotaStyle
-                                                    percent: metricItem.displayedPercent
-                                                    accent: metricItem.fillColor
-                                                    foreground: metricItem.ink
-                                                    threshold: root.lowQuotaThreshold > 0 ? metricItem.thresholdPercent : -1
-                                                    markerColor: root.dangerColor
-                                                    Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
-
-                                                    ColumnLayout {
-                                                        anchors.centerIn: parent
-                                                        width: dial.width - Kirigami.Units.smallSpacing * 3
-                                                        spacing: 0
-
-                                                        PlasmaComponents.Label {
-                                                            Layout.fillWidth: true
-                                                            Layout.minimumWidth: 0
-                                                            horizontalAlignment: Text.AlignHCenter
-                                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                            minimumPointSize: 6
-                                                            fontSizeMode: Text.HorizontalFit
-                                                            text: root.measureLabel
-                                                            color: metricItem.ink
-                                                        }
-                                                        PlasmaComponents.Label {
-                                                            Layout.fillWidth: true
-                                                            Layout.minimumWidth: 0
-                                                            horizontalAlignment: Text.AlignHCenter
-                                                            minimumPointSize: 6
-                                                            fontSizeMode: Text.HorizontalFit
-                                                            font.bold: true
-                                                            text: root.formatPercent(Math.round(metricItem.displayedPercent))
-                                                        color: metricItem.lowQuota ? root.dangerColor : metricItem.ink
-                                                        }
-                                                    }
-                                                }
-
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    Layout.minimumWidth: 0
-                                                    spacing: Kirigami.Units.smallSpacing
-
-                                                    PlasmaComponents.Label {
-                                                        Layout.fillWidth: true
-                                                        text: metricItem.title
-                                                        textFormat: Text.PlainText
-                                                        wrapMode: Text.Wrap
-                                                        horizontalAlignment: metricItem.circular ? Text.AlignRight : Text.AlignLeft
-                                                        color: metricItem.ink
-                                                    }
-                                                    PlasmaComponents.Label {
-                                                        Layout.fillWidth: true
-                                                        visible: metricItem.circular
-                                                        text: metricItem.resetText
-                                                        wrapMode: Text.Wrap
-                                                        horizontalAlignment: Text.AlignRight
-                                                        color: metricItem.ink
-                                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                        opacity: 0.75
-                                                    }
-                                                }
-
-                                                PlasmaComponents.Label {
-                                                    Layout.fillWidth: true
-                                                    Layout.minimumWidth: 0
-                                                    Layout.alignment: Qt.AlignTop
-                                                    visible: metricItem.hasQuota && !metricItem.circular
-                                                    text: metricItem.resetText
-                                                    wrapMode: Text.Wrap
-                                                    horizontalAlignment: Text.AlignRight
-                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                    color: metricItem.ink
-                                                    opacity: 0.75
-                                                }
-                                            }
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Layout.minimumWidth: 0
-                                                visible: !metricItem.hasBalance && metricItem.hasQuota && !metricItem.circular
-
-                                                PlasmaComponents.Label {
-                                                    Layout.fillWidth: true
-                                                    text: root.measureLabel
-                                                    color: metricItem.ink
-                                                }
-                                                PlasmaComponents.Label {
-                                                    font.bold: true
-                                                    text: root.rowValue(metricItem.metric)
-                                                    color: metricItem.lowQuota ? root.dangerColor : metricItem.ink
-                                                }
-                                            }
+                                        RowLayout {
+                                            id: groupHeader
+                                            required property var modelData
+                                            visible: !!modelData.name
+                                            Layout.row: metricsGrid.positions[modelData.indexes[0]].row - (visible ? 1 : 0)
+                                            Layout.column: 0
+                                            Layout.columnSpan: metricsGrid.columns
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
 
                                             PlasmaComponents.Label {
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 0
-                                                visible: !metricItem.hasBalance && !metricItem.hasQuota
-                                                font.bold: true
-                                                text: root.rowValue(metricItem.metric)
+                                                text: groupHeader.modelData.name
+                                                color: root.panelInk
                                                 textFormat: Text.PlainText
+                                                font.bold: true
                                                 wrapMode: Text.Wrap
-                                                color: metricItem.ink
+                                            }
+                                        }
+                                    }
+
+                                    Repeater {
+                                        model: card.provider.rows
+
+                                        delegate: Kirigami.ShadowedRectangle {
+                                            id: metricItem
+                                            required property var modelData
+                                            required property int index
+                                            readonly property var metric: modelData
+                                            readonly property bool hasBalance: typeof metric.balance === "number"
+                                            readonly property bool hasQuota: metric.remaining !== null
+                                            readonly property bool quotaCard: hasQuota && !hasBalance
+                                            readonly property bool whiteCard: quotaCard || card.provider.id.startsWith("api:")
+                                            readonly property real padding: whiteCard ? metricsGrid.metricPadding : 0
+                                            readonly property color ink: root.panelInk
+                                            readonly property bool lowQuota: quotaCard && root.lowQuotaThreshold > 0 && metric.remaining < root.lowQuotaThreshold
+                                            readonly property real thresholdPercent: root.showUsed ? 100 - root.lowQuotaThreshold : root.lowQuotaThreshold
+                                            readonly property color fillColor: lowQuota ? root.dangerColor : root.progressColor
+                                            readonly property int precedingQuotas: card.provider.rows.slice(0, index).filter(item => item.remaining !== null).length
+                                            readonly property string key: root.metricKey(card.provider, metric, index)
+                                            readonly property bool circular: hasQuota && root.circularStyle
+                                            readonly property string title: root.rowLabel(metric)
+                                            readonly property string resetText: metric.reset === null
+                                                ? root.tr("No reset information", "无重置信息")
+                                                : root.tr("Reset ", "重置于 ") + Qt.formatDateTime(new Date(metric.reset * 1000), "MM-dd HH:mm")
+                                            readonly property real dialSize: Math.round(Kirigami.Units.gridUnit * 3.15)
+                                            readonly property real targetPercent: hasQuota ? root.gaugeValue(metric) : 0
+                                            property real displayedPercent: 0
+                                            property bool ready: false
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.alignment: Qt.AlignBottom
+                                            Layout.columnSpan: metricsGrid.grouped ? metricsGrid.positions[index].span : hasQuota ? 1 : metricsGrid.columns
+                                            Layout.column: metricsGrid.grouped ? metricsGrid.positions[index].column : hasQuota ? precedingQuotas % metricsGrid.columns : 0
+                                            Layout.row: metricsGrid.grouped ? metricsGrid.positions[index].row : hasQuota ? Math.floor(precedingQuotas / metricsGrid.columns)
+                                                : Math.ceil(metricsGrid.quotaCount / metricsGrid.columns) + index - precedingQuotas
+                                            implicitHeight: metricDetails.implicitHeight + 2 * padding
+                                            color: whiteCard ? "white" : "transparent"
+                                            radius: Kirigami.Units.cornerRadius
+                                            border.width: whiteCard ? 1 : 0
+                                            border.color: "#e2e5ea"
+                                            shadow.size: whiteCard ? Kirigami.Units.smallSpacing : 0
+                                            shadow.yOffset: 1
+                                            shadow.color: whiteCard ? Qt.rgba(0, 0, 0, 0.10) : "transparent"
+
+                                            Component.onCompleted: {
+                                                const previous = root.previousReadings[key];
+                                                displayedPercent = previous === undefined ? targetPercent : (root.showUsed ? 100 - previous : previous);
+                                                ready = true;
+                                                displayedPercent = targetPercent;
+                                            }
+                                            onTargetPercentChanged: if (ready) displayedPercent = targetPercent
+                                            Behavior on displayedPercent {
+                                                enabled: metricItem.ready
+                                                NumberAnimation { duration: 380; easing.type: Easing.InOutCubic }
                                             }
 
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: Math.round(Kirigami.Units.gridUnit * 0.45)
-                                                visible: metricItem.quotaCard && !metricItem.circular
-                                                radius: height / 2
-                                                color: Qt.alpha(metricItem.ink, 0.18)
-                                                Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
+                                            ColumnLayout {
+                                                id: metricDetails
+                                                anchors.fill: parent
+                                                anchors.margins: metricItem.padding
+                                                spacing: 2
 
-                                                Rectangle {
-                                                    anchors.right: parent.right
-                                                    width: parent.width * metricItem.displayedPercent / 100
-                                                    height: parent.height
-                                                    radius: Math.min(width, height) / 2
-                                                    color: metricItem.fillColor
-                                                }
-                                                Rectangle {
-                                                    visible: root.lowQuotaThreshold > 0
-                                                    width: 4
-                                                    height: parent.height
-                                                    x: (parent.width - width) * (1 - metricItem.thresholdPercent / 100)
-                                                    radius: width / 2
-                                                    border.width: 1
-                                                    border.color: "white"
-                                                    color: root.dangerColor
-                                                }
-                                            }
-                                            Rectangle {
-                                                visible: metricItem.hasBalance
-                                                Layout.fillWidth: true
-                                                implicitHeight: amountDetails.implicitHeight + 2 * amountDetails.anchors.margins
-                                                radius: Kirigami.Units.cornerRadius
-                                                color: metricItem.whiteCard ? "transparent" : Qt.alpha(Kirigami.Theme.highlightColor, 0.09)
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    visible: !metricItem.hasBalance
+                                                    Layout.bottomMargin: metricItem.hasQuota ? Kirigami.Units.smallSpacing : 0
+                                                    spacing: Kirigami.Units.smallSpacing
 
-                                                ColumnLayout {
-                                                    id: amountDetails
-                                                    anchors.fill: parent
-                                                    anchors.margins: metricItem.whiteCard ? 0 : Kirigami.Units.smallSpacing
-                                                    spacing: 1
+                                                    QuotaGraphic {
+                                                        id: dial
+                                                        visible: metricItem.circular
+                                                        Layout.preferredWidth: metricItem.dialSize
+                                                        Layout.preferredHeight: metricItem.dialSize
+                                                        style: root.quotaStyle
+                                                        percent: metricItem.displayedPercent
+                                                        accent: metricItem.fillColor
+                                                        foreground: metricItem.ink
+                                                        threshold: root.lowQuotaThreshold > 0 ? metricItem.thresholdPercent : -1
+                                                        markerColor: root.dangerColor
+                                                        Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
 
-                                                    RowLayout {
+                                                        ColumnLayout {
+                                                            anchors.centerIn: parent
+                                                            width: dial.width - Kirigami.Units.smallSpacing * 3
+                                                            spacing: 0
+
+                                                            PlasmaComponents.Label {
+                                                                Layout.fillWidth: true
+                                                                Layout.minimumWidth: 0
+                                                                horizontalAlignment: Text.AlignHCenter
+                                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                                minimumPointSize: 6
+                                                                fontSizeMode: Text.HorizontalFit
+                                                                text: root.measureLabel
+                                                                color: metricItem.ink
+                                                            }
+                                                            PlasmaComponents.Label {
+                                                                Layout.fillWidth: true
+                                                                Layout.minimumWidth: 0
+                                                                horizontalAlignment: Text.AlignHCenter
+                                                                minimumPointSize: 6
+                                                                fontSizeMode: Text.HorizontalFit
+                                                                font.bold: true
+                                                                text: root.formatPercent(Math.round(metricItem.displayedPercent))
+                                                            color: metricItem.lowQuota ? root.dangerColor : metricItem.ink
+                                                            }
+                                                        }
+                                                    }
+
+                                                    ColumnLayout {
                                                         Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        spacing: Kirigami.Units.smallSpacing
+
                                                         PlasmaComponents.Label {
                                                             Layout.fillWidth: true
-                                                            text: root.rowLabel(metricItem.metric)
-                                                            color: metricItem.ink
+                                                            text: metricItem.title
                                                             textFormat: Text.PlainText
                                                             wrapMode: Text.Wrap
+                                                            horizontalAlignment: metricItem.circular ? Text.AlignRight : Text.AlignLeft
+                                                            color: metricItem.ink
                                                         }
                                                         PlasmaComponents.Label {
-                                                            visible: !!metricItem.metric.currency
-                                                            text: metricItem.metric.currency || ""
+                                                            Layout.fillWidth: true
+                                                            visible: metricItem.circular
+                                                            text: metricItem.resetText
+                                                            wrapMode: Text.Wrap
+                                                            horizontalAlignment: Text.AlignRight
                                                             color: metricItem.ink
-                                                            textFormat: Text.PlainText
                                                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                                                             opacity: 0.75
                                                         }
                                                     }
-                                                    Kirigami.Heading {
+
+                                                    PlasmaComponents.Label {
                                                         Layout.fillWidth: true
-                                                        level: 2
-                                                        font.bold: true
-                                                        text: metricItem.hasBalance ? root.balanceValue(metricItem.metric) : ""
+                                                        Layout.minimumWidth: 0
+                                                        Layout.alignment: Qt.AlignTop
+                                                        visible: metricItem.hasQuota && !metricItem.circular
+                                                        text: metricItem.resetText
+                                                        wrapMode: Text.Wrap
+                                                        horizontalAlignment: Text.AlignRight
+                                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
                                                         color: metricItem.ink
-                                                        textFormat: Text.PlainText
-                                                        elide: Text.ElideRight
+                                                        opacity: 0.75
                                                     }
                                                 }
-                                            }
 
+                                                RowLayout {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    visible: !metricItem.hasBalance && metricItem.hasQuota && !metricItem.circular
+
+                                                    PlasmaComponents.Label {
+                                                        Layout.fillWidth: true
+                                                        text: root.measureLabel
+                                                        color: metricItem.ink
+                                                    }
+                                                    PlasmaComponents.Label {
+                                                        font.bold: true
+                                                        text: root.rowValue(metricItem.metric)
+                                                        color: metricItem.lowQuota ? root.dangerColor : metricItem.ink
+                                                    }
+                                                }
+
+                                                PlasmaComponents.Label {
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+                                                    visible: !metricItem.hasBalance && !metricItem.hasQuota
+                                                    font.bold: true
+                                                    text: root.rowValue(metricItem.metric)
+                                                    textFormat: Text.PlainText
+                                                    wrapMode: Text.Wrap
+                                                    color: metricItem.ink
+                                                }
+
+                                                Rectangle {
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: Math.round(Kirigami.Units.gridUnit * 0.45)
+                                                    visible: metricItem.quotaCard && !metricItem.circular
+                                                    radius: height / 2
+                                                    color: Qt.alpha(metricItem.ink, 0.18)
+                                                    Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
+
+                                                    Rectangle {
+                                                        anchors.right: parent.right
+                                                        width: parent.width * metricItem.displayedPercent / 100
+                                                        height: parent.height
+                                                        radius: Math.min(width, height) / 2
+                                                        color: metricItem.fillColor
+                                                    }
+                                                    Rectangle {
+                                                        visible: root.lowQuotaThreshold > 0
+                                                        width: 4
+                                                        height: parent.height
+                                                        x: (parent.width - width) * (1 - metricItem.thresholdPercent / 100)
+                                                        radius: width / 2
+                                                        border.width: 1
+                                                        border.color: "white"
+                                                        color: root.dangerColor
+                                                    }
+                                                }
+                                                Rectangle {
+                                                    visible: metricItem.hasBalance
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: amountDetails.implicitHeight + 2 * amountDetails.anchors.margins
+                                                    radius: Kirigami.Units.cornerRadius
+                                                    color: metricItem.whiteCard ? "transparent" : Qt.alpha(Kirigami.Theme.highlightColor, 0.09)
+
+                                                    ColumnLayout {
+                                                        id: amountDetails
+                                                        anchors.fill: parent
+                                                        anchors.margins: metricItem.whiteCard ? 0 : Kirigami.Units.smallSpacing
+                                                        spacing: 1
+
+                                                        RowLayout {
+                                                            Layout.fillWidth: true
+                                                            PlasmaComponents.Label {
+                                                                Layout.fillWidth: true
+                                                                text: root.rowLabel(metricItem.metric)
+                                                                color: metricItem.ink
+                                                                textFormat: Text.PlainText
+                                                                wrapMode: Text.Wrap
+                                                            }
+                                                            PlasmaComponents.Label {
+                                                                visible: !!metricItem.metric.currency
+                                                                text: metricItem.metric.currency || ""
+                                                                color: metricItem.ink
+                                                                textFormat: Text.PlainText
+                                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                                opacity: 0.75
+                                                            }
+                                                        }
+                                                        Kirigami.Heading {
+                                                            Layout.fillWidth: true
+                                                            level: 2
+                                                            font.bold: true
+                                                            text: metricItem.hasBalance ? root.balanceValue(metricItem.metric) : ""
+                                                            color: metricItem.ink
+                                                            textFormat: Text.PlainText
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+                                                }
+
+                                            }
+                                        }
+                                    }
+                                    }
+
+                                    Repeater {
+                                        model: root.resetLines(card.provider.rows)
+                                        PlasmaComponents.Label {
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            text: modelData
+                                            color: root.panelInk
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
+                                            horizontalAlignment: Text.AlignRight
+                                            opacity: 0.68
                                         }
                                     }
                                 }
-                                }
 
-                                Repeater {
-                                    model: root.resetLines(card.provider.rows)
-                                    PlasmaComponents.Label {
-                                        required property string modelData
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                        text: modelData
-                                        textFormat: Text.PlainText
-                                        wrapMode: Text.Wrap
-                                        horizontalAlignment: Text.AlignRight
-                                        opacity: 0.68
-                                    }
-                                }
+                                HoverHandler { id: cardHover }
                             }
-
-                            HoverHandler { id: cardHover }
                         }
                     }
+
+                    Item { Layout.preferredHeight: Kirigami.Units.smallSpacing }
                 }
             }
-        }
 
-        PlasmaComponents.Label {
-            Layout.fillWidth: true
-            Layout.rightMargin: Kirigami.Units.smallSpacing
-            Layout.bottomMargin: Kirigami.Units.smallSpacing
-            horizontalAlignment: Text.AlignRight
-            visible: root.lastUpdate.getTime() > 0
-            text: root.tr("Last updated ", "最近更新 ") + Qt.formatTime(root.lastUpdate, "HH:mm:ss")
-            font.pointSize: Kirigami.Theme.smallFont.pointSize
-            opacity: 0.68
+            PlasmaComponents.Label {
+                Layout.fillWidth: true
+                Layout.rightMargin: Kirigami.Units.smallSpacing
+                Layout.bottomMargin: Kirigami.Units.smallSpacing
+                horizontalAlignment: Text.AlignRight
+                visible: root.lastUpdate.getTime() > 0
+                text: root.tr("Last updated ", "最近更新 ") + Qt.formatTime(root.lastUpdate, "HH:mm:ss")
+                color: root.panelInk
+                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                opacity: 0.68
+            }
         }
     }
 }

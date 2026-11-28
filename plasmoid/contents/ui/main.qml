@@ -75,7 +75,7 @@ PlasmoidItem {
     SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
     readonly property int lowQuotaThreshold: settings.lowQuotaThreshold
-    readonly property color dangerColor: ProgressColor.normalize(settings.customWarningColor) || Kirigami.Theme.negativeTextColor
+    readonly property color dangerColor: ProgressColor.normalize(settings.customWarningColor) || systemColors.warningAccent
     readonly property string measureLabel: showUsed ? tr("Used", "已用") : tr("Remaining", "剩余")
     readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)
     property bool pendingDiscovery: false

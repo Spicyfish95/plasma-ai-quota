@@ -10,6 +10,9 @@ import "ProgressColor.js" as ProgressColor
 Controls.ScrollView {
     id: page
 
+    property string title: ""
+    signal configurationChanged()
+
     readonly property bool chinese: Qt.locale().name.startsWith("zh")
     property alias cfg_refreshMinutes: interval.value
     property alias cfg_showCodex: codex.checked
@@ -31,11 +34,19 @@ Controls.ScrollView {
     property string cfg_customProgressColor: ""
     property string cfg_customWarningColor: ""
     readonly property string effectiveColor: ProgressColor.normalize(cfg_customProgressColor)
-    readonly property color warningColor: ProgressColor.normalize(cfg_customWarningColor) || Kirigami.Theme.negativeTextColor
+    readonly property color warningColor: ProgressColor.normalize(cfg_customWarningColor) || systemColors.warningAccent
     SystemAccent { id: systemColors }
     readonly property real inset: Kirigami.Units.gridUnit
 
     function tr(english, translated) { return chinese ? translated : english; }
+
+    function setWarningColor(value) {
+        const normalized = ProgressColor.normalize(value);
+        if (cfg_customWarningColor === normalized)
+            return;
+        cfg_customWarningColor = normalized;
+        configurationChanged();
+    }
 
     function saveConfig() {
         cfg_customProgressColor = effectiveColor;
@@ -185,7 +196,7 @@ Controls.ScrollView {
                     placeholderText: page.tr("Theme color", "主题色")
                     Accessible.name: page.tr("Warning color in hex", "警告色十六进制值")
                     validator: RegularExpressionValidator { regularExpression: /^(#[0-9a-fA-F]{6})?$/ }
-                    onTextEdited: if (acceptableInput) page.cfg_customWarningColor = text
+                    onTextEdited: if (acceptableInput) page.setWarningColor(text)
                     onEditingFinished: text = Qt.binding(() => page.cfg_customWarningColor)
                 }
                 Controls.Button {
@@ -198,7 +209,7 @@ Controls.ScrollView {
                 Controls.Button {
                     visible: !!page.cfg_customWarningColor
                     text: page.tr("Use theme", "恢复主题色")
-                    onClicked: page.cfg_customWarningColor = ""
+                    onClicked: page.setWarningColor("")
                 }
             }
             Controls.Label { text: page.tr("Balance symbol", "余额符号") }
@@ -335,6 +346,6 @@ Controls.ScrollView {
         id: warningPicker
         title: page.tr("Warning color", "警告色")
         options: ColorDialog.DontUseNativeDialog
-        onAccepted: page.cfg_customWarningColor = ProgressColor.normalize(selectedColor)
+        onAccepted: page.setWarningColor(warningPicker.selectedColor)
     }
 }

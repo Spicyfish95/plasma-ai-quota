@@ -193,12 +193,30 @@ PlasmoidItem {
         return showUsed ? 100 - metric.remaining : metric.remaining;
     }
 
+    function formatPercent(value) {
+        return Number(value).toLocaleString(Qt.locale(), "f", Number.isInteger(value) ? 0 : 1) + "%";
+    }
+
+    function resetLines(rows) {
+        const groups = new Map();
+        for (const metric of rows) {
+            if (metric.reset === null)
+                continue;
+            const time = Qt.formatDateTime(new Date(metric.reset * 1000), "MM-dd HH:mm");
+            const titles = groups.get(time) || [];
+            titles.push(rowLabel(metric));
+            groups.set(time, titles);
+        }
+        return Array.from(groups, ([time, titles]) => (groups.size > 1 ? titles.join(" / ") + " · " : "")
+            + tr("Resets ", "重置于 ") + time);
+    }
+
     function rowValue(metric) {
         if (metric.valueKey)
             return labels[metric.valueKey];
         if (metric.remaining !== null) {
             const value = gaugeValue(metric);
-            return Number(value).toLocaleString(Qt.locale(), "f", Number.isInteger(value) ? 0 : 1) + "%";
+            return formatPercent(value);
         }
         if (metric.value)
             return metric.value;
@@ -560,6 +578,19 @@ PlasmoidItem {
                                     opacity: 0.78
                                 }
 
+                                GridLayout {
+                                    id: metricsGrid
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    uniformCellWidths: true
+                                    columnSpacing: Kirigami.Units.smallSpacing
+                                    rowSpacing: Kirigami.Units.smallSpacing
+                                    readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
+                                    readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
+                                    readonly property bool circularStyle: root.settings.quotaStyle === 1 || root.settings.quotaStyle === 2
+                                    columns: accountQuota ? Math.max(1, quotaCount) : circularStyle ? Math.max(1, Math.min(quotaCount,
+                                        Math.floor((width + columnSpacing) / (Kirigami.Units.gridUnit * 2.2 + columnSpacing)))) : 1
+
                                 Repeater {
                                     model: card.provider.rows
 
@@ -570,6 +601,7 @@ PlasmoidItem {
                                         readonly property var metric: modelData
                                         readonly property bool hasBalance: typeof metric.balance === "number"
                                         readonly property bool hasQuota: metric.remaining !== null
+                                        readonly property int precedingQuotas: card.provider.rows.slice(0, index).filter(item => item.remaining !== null).length
                                         readonly property string key: root.metricKey(card.provider, metric, index)
                                         readonly property int style: root.settings.quotaStyle
                                         readonly property bool circular: hasQuota && (style === 1 || style === 2)
@@ -577,6 +609,12 @@ PlasmoidItem {
                                         property real displayedPercent: 0
                                         property bool ready: false
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.alignment: Qt.AlignBottom
+                                        Layout.columnSpan: hasQuota ? 1 : metricsGrid.columns
+                                        Layout.column: hasQuota ? precedingQuotas % metricsGrid.columns : 0
+                                        Layout.row: hasQuota ? Math.floor(precedingQuotas / metricsGrid.columns)
+                                            : Math.ceil(metricsGrid.quotaCount / metricsGrid.columns) + index - precedingQuotas
                                         spacing: 2
 
                                         Component.onCompleted: {
@@ -591,30 +629,47 @@ PlasmoidItem {
                                             NumberAnimation { duration: 380; easing.type: Easing.InOutCubic }
                                         }
 
-                                        RowLayout {
+                                        PlasmaComponents.Label {
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
                                             visible: !metricItem.hasBalance
-                                            Layout.minimumHeight: Kirigami.Units.gridUnit * 1.4
+                                            text: root.rowLabel(metricItem.metric)
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
+                                            horizontalAlignment: metricItem.circular ? Text.AlignHCenter : Text.AlignLeft
+                                        }
+
+                                        QuotaGraphic {
+                                            id: dial
+                                            visible: metricItem.circular
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
+                                            style: metricItem.style
+                                            percent: metricItem.displayedPercent
+                                            accent: root.progressColor
+                                            Accessible.name: root.rowLabel(metricItem.metric) + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
+
                                             PlasmaComponents.Label {
-                                                Layout.fillWidth: true
-                                                Layout.minimumWidth: 0
-                                                text: root.rowLabel(metricItem.metric)
-                                                textFormat: Text.PlainText
-                                                elide: Text.ElideRight
-                                            }
-                                            PlasmaComponents.Label {
+                                                anchors.centerIn: parent
+                                                width: Math.max(1, Math.min(dial.width, dial.height) - 12)
+                                                horizontalAlignment: Text.AlignHCenter
+                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                minimumPointSize: 6
+                                                fontSizeMode: Text.HorizontalFit
                                                 font.bold: true
-                                                text: (metricItem.hasQuota ? root.measureLabel + " " : "") + root.rowValue(metricItem.metric)
-                                                textFormat: Text.PlainText
+                                                text: root.formatPercent(Math.round(metricItem.displayedPercent))
                                             }
-                                            QuotaGraphic {
-                                                visible: metricItem.circular
-                                                Layout.preferredWidth: Kirigami.Units.gridUnit * 1.55
-                                                Layout.preferredHeight: Layout.preferredWidth
-                                                style: metricItem.style
-                                                percent: metricItem.displayedPercent
-                                                accent: root.progressColor
-                                            }
+                                        }
+
+                                        PlasmaComponents.Label {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            visible: !metricItem.hasBalance && !metricItem.circular
+                                            font.bold: true
+                                            text: (metricItem.hasQuota ? root.measureLabel + " " : "") + root.rowValue(metricItem.metric)
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
                                         }
 
                                         Rectangle {
@@ -663,7 +718,7 @@ PlasmoidItem {
                                                         Layout.fillWidth: true
                                                         text: root.rowLabel(metricItem.metric)
                                                         textFormat: Text.PlainText
-                                                        elide: Text.ElideRight
+                                                        wrapMode: Text.Wrap
                                                     }
                                                     PlasmaComponents.Label {
                                                         visible: !!metricItem.metric.currency
@@ -684,13 +739,23 @@ PlasmoidItem {
                                             }
                                         }
 
-                                        PlasmaComponents.Label {
-                                            Layout.fillWidth: true
-                                            visible: metricItem.metric.reset !== null
-                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                            text: metricItem.metric.reset === null ? "" : root.tr("Resets ", "重置于 ") + Qt.formatDateTime(new Date(metricItem.metric.reset * 1000), "MM-dd HH:mm")
-                                            opacity: 0.68
-                                        }
+                                    }
+                                }
+                                }
+
+                                Item { Layout.fillHeight: true }
+
+                                Repeater {
+                                    model: root.resetLines(card.provider.rows)
+                                    PlasmaComponents.Label {
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                        text: modelData
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.Wrap
+                                        opacity: 0.68
                                     }
                                 }
                             }

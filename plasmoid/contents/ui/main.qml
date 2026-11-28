@@ -622,11 +622,13 @@ PlasmoidItem {
                                 spacing: Kirigami.Units.smallSpacing
 
                                 RowLayout {
+                                    visible: !root.tabsMode || !!card.provider.stale
                                     Layout.fillWidth: true
-                                    Layout.minimumHeight: Math.max(Kirigami.Units.gridUnit * 1.6, grip.implicitHeight)
+                                    Layout.minimumHeight: root.tabsMode ? 0 : Math.max(Kirigami.Units.gridUnit * 1.6, grip.implicitHeight)
                                     Layout.rightMargin: !root.tabsMode && root.visibleProviders.length > 1 ? grip.implicitWidth + Kirigami.Units.smallSpacing : 0
 
                                     PlasmaComponents.Label {
+                                        visible: !root.tabsMode
                                         Layout.fillWidth: true
                                         font.bold: true
                                         text: card.provider.name

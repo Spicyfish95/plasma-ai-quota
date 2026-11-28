@@ -487,6 +487,22 @@ PlasmoidItem {
                     visible: running
                 }
                 PlasmaComponents.ToolButton {
+                    icon.name: "chatgpt"
+                    text: root.tr("Open Codex", "打开 Codex")
+                    display: PlasmaComponents.ToolButton.IconOnly
+                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application chatgpt --url codex://launch")
+                    PlasmaComponents.ToolTip.text: text
+                    PlasmaComponents.ToolTip.visible: hovered
+                }
+                PlasmaComponents.ToolButton {
+                    icon.name: "antigravity"
+                    text: root.tr("Open Antigravity", "打开 Antigravity")
+                    display: PlasmaComponents.ToolButton.IconOnly
+                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application antigravity")
+                    PlasmaComponents.ToolTip.text: text
+                    PlasmaComponents.ToolTip.visible: hovered
+                }
+                PlasmaComponents.ToolButton {
                     icon.name: "configure"
                     icon.color: root.panelForeground
                     text: root.tr("Settings", "设置")
@@ -513,18 +529,6 @@ PlasmoidItem {
                 Layout.rightMargin: Kirigami.Units.smallSpacing
                 Layout.preferredHeight: 1
                 color: Qt.alpha(root.panelForeground, 0.2)
-            }
-
-            RowLayout {
-                Layout.leftMargin: Kirigami.Units.smallSpacing
-                PlasmaComponents.Button {
-                    text: "Codex"
-                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application chatgpt --url codex://launch")
-                }
-                PlasmaComponents.Button {
-                    text: "Antigravity"
-                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application antigravity")
-                }
             }
 
             PlasmaComponents.TabBar {

@@ -63,7 +63,7 @@ PlasmoidItem {
     readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || systemColors.progressAccent
     SystemAccent { id: systemColors }
     readonly property bool showUsed: settings.quotaMode === 1
-    readonly property string measureLabel: showUsed ? tr("Used", "已用量") : tr("Remaining", "剩余")
+    readonly property string measureLabel: showUsed ? tr("Used", "已用") : tr("Remaining", "剩余")
     readonly property var activeIds: providers.filter(provider => provider.error !== "unauthorized" && provider.error !== "codex_login" && provider.error !== "codex_missing").map(provider => provider.id)
     property bool pendingDiscovery: false
     property bool queuedDiscovery: false
@@ -657,8 +657,8 @@ PlasmoidItem {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     uniformCellWidths: true
-                                    columnSpacing: Kirigami.Units.smallSpacing
-                                    rowSpacing: Kirigami.Units.smallSpacing
+                                    columnSpacing: grouped ? Kirigami.Units.largeSpacing : Kirigami.Units.smallSpacing
+                                    rowSpacing: grouped ? Kirigami.Units.largeSpacing : Kirigami.Units.smallSpacing
                                     readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
                                     readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
                                     readonly property real minimumMetricWidth: Kirigami.Units.gridUnit * (root.circularStyle ? 7.5 : 7)
@@ -719,7 +719,7 @@ PlasmoidItem {
                                         readonly property int precedingQuotas: card.provider.rows.slice(0, index).filter(item => item.remaining !== null).length
                                         readonly property string key: root.metricKey(card.provider, metric, index)
                                         readonly property bool circular: hasQuota && root.circularStyle
-                                        readonly property string title: root.rowLabel(metric) + (hasQuota ? " · " + root.measureLabel : "")
+                                        readonly property string title: root.rowLabel(metric)
                                         readonly property string resetText: metric.reset === null
                                             ? root.tr("No reset information", "无重置信息")
                                             : root.tr("Reset ", "重置于 ") + Qt.formatDateTime(new Date(metric.reset * 1000), "MM-dd HH:mm")
@@ -755,6 +755,42 @@ PlasmoidItem {
                                             Layout.bottomMargin: metricItem.hasQuota ? Kirigami.Units.smallSpacing : 0
                                             spacing: Kirigami.Units.smallSpacing
 
+                                            QuotaGraphic {
+                                                id: dial
+                                                visible: metricItem.circular
+                                                Layout.preferredWidth: metricItem.dialSize
+                                                Layout.preferredHeight: metricItem.dialSize
+                                                style: root.quotaStyle
+                                                percent: metricItem.displayedPercent
+                                                accent: root.progressColor
+                                                Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
+
+                                                ColumnLayout {
+                                                    anchors.centerIn: parent
+                                                    width: dial.width - Kirigami.Units.smallSpacing * 3
+                                                    spacing: 0
+
+                                                    PlasmaComponents.Label {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                        minimumPointSize: 6
+                                                        fontSizeMode: Text.HorizontalFit
+                                                        text: root.measureLabel
+                                                    }
+                                                    PlasmaComponents.Label {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        minimumPointSize: 6
+                                                        fontSizeMode: Text.HorizontalFit
+                                                        font.bold: true
+                                                        text: root.formatPercent(Math.round(metricItem.displayedPercent))
+                                                    }
+                                                }
+                                            }
+
                                             ColumnLayout {
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 0
@@ -787,33 +823,27 @@ PlasmoidItem {
                                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                                                 opacity: 0.75
                                             }
+                                        }
 
-                                            QuotaGraphic {
-                                                id: dial
-                                                visible: metricItem.circular
-                                                Layout.preferredWidth: metricItem.dialSize
-                                                Layout.preferredHeight: metricItem.dialSize
-                                                style: root.quotaStyle
-                                                percent: metricItem.displayedPercent
-                                                accent: root.progressColor
-                                                Accessible.name: metricItem.title + " " + root.rowValue(metricItem.metric)
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            visible: !metricItem.hasBalance && metricItem.hasQuota && !metricItem.circular
 
-                                                PlasmaComponents.Label {
-                                                    anchors.centerIn: parent
-                                                    width: Math.max(1, dial.width - 12)
-                                                    horizontalAlignment: Text.AlignHCenter
-                                                    minimumPointSize: 6
-                                                    fontSizeMode: Text.HorizontalFit
-                                                    font.bold: true
-                                                    text: root.formatPercent(Math.round(metricItem.displayedPercent))
-                                                }
+                                            PlasmaComponents.Label {
+                                                Layout.fillWidth: true
+                                                text: root.measureLabel
+                                            }
+                                            PlasmaComponents.Label {
+                                                font.bold: true
+                                                text: root.rowValue(metricItem.metric)
                                             }
                                         }
 
                                         PlasmaComponents.Label {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
-                                            visible: !metricItem.hasBalance && !metricItem.circular
+                                            visible: !metricItem.hasBalance && !metricItem.hasQuota
                                             font.bold: true
                                             text: root.rowValue(metricItem.metric)
                                             textFormat: Text.PlainText
@@ -826,7 +856,7 @@ PlasmoidItem {
                                             visible: metricItem.hasQuota && !metricItem.circular
                                             radius: height / 2
                                             color: Qt.alpha(Kirigami.Theme.textColor, 0.18)
-                                            Accessible.name: root.rowLabel(metricItem.metric) + " " + root.rowValue(metricItem.metric)
+                                            Accessible.name: metricItem.title + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
 
                                             Rectangle {
                                                 width: parent.width * metricItem.displayedPercent / 100

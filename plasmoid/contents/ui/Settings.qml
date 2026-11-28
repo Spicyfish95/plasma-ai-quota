@@ -3,6 +3,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import "ProgressColor.js" as ProgressColor
 
 Controls.ScrollView {
     id: page
@@ -16,9 +17,14 @@ Controls.ScrollView {
     property alias cfg_balanceCurrency: currency.currentIndex
     property alias cfg_cardLayout: arrangement.currentIndex
     property string cfg_customProgressColor: ""
+    readonly property string effectiveColor: ProgressColor.normalize(cfg_customProgressColor)
     readonly property real inset: Kirigami.Units.gridUnit
 
     function tr(english, translated) { return chinese ? translated : english; }
+
+    function saveConfig() {
+        cfg_customProgressColor = effectiveColor;
+    }
 
     contentWidth: availableWidth
     contentHeight: options.implicitHeight
@@ -54,13 +60,22 @@ Controls.ScrollView {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.small
                     Layout.preferredHeight: width
                     radius: width / 4
-                    color: page.cfg_customProgressColor || Kirigami.Theme.highlightColor
+                    color: page.effectiveColor || Kirigami.Theme.highlightColor
                     border.color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
                 }
+                Controls.TextField {
+                    Layout.fillWidth: true
+                    text: page.cfg_customProgressColor
+                    placeholderText: page.tr("Theme color", "主题色")
+                    Accessible.name: page.tr("Progress color in hex", "进度颜色十六进制值")
+                    validator: RegularExpressionValidator { regularExpression: /^(#[0-9a-fA-F]{6})?$/ }
+                    onTextEdited: if (acceptableInput) page.cfg_customProgressColor = text
+                    onEditingFinished: text = Qt.binding(() => page.cfg_customProgressColor)
+                }
                 Controls.Button {
-                    text: page.cfg_customProgressColor || page.tr("Theme color", "主题色")
+                    text: page.tr("Choose…", "选色…")
                     onClicked: {
-                        picker.selectedColor = page.cfg_customProgressColor || Kirigami.Theme.highlightColor;
+                        picker.selectedColor = page.effectiveColor || Kirigami.Theme.highlightColor;
                         picker.open();
                     }
                 }
@@ -128,6 +143,7 @@ Controls.ScrollView {
     ColorDialog {
         id: picker
         title: page.tr("Progress color", "进度颜色")
-        onAccepted: page.cfg_customProgressColor = String(selectedColor)
+        options: ColorDialog.DontUseNativeDialog
+        onAccepted: page.cfg_customProgressColor = ProgressColor.normalize(selectedColor)
     }
 }

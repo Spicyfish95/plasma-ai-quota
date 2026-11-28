@@ -588,8 +588,7 @@ PlasmoidItem {
                                     readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
                                     readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
                                     readonly property bool circularStyle: root.settings.quotaStyle === 1 || root.settings.quotaStyle === 2
-                                    columns: accountQuota ? Math.max(1, quotaCount) : circularStyle ? Math.max(1, Math.min(quotaCount,
-                                        Math.floor((width + columnSpacing) / (Kirigami.Units.gridUnit * 2.2 + columnSpacing)))) : 1
+                                    columns: accountQuota && !circularStyle ? Math.max(1, quotaCount) : 1
 
                                 Repeater {
                                     model: card.provider.rows
@@ -610,7 +609,6 @@ PlasmoidItem {
                                         property bool ready: false
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        Layout.alignment: Qt.AlignBottom
                                         Layout.columnSpan: hasQuota ? 1 : metricsGrid.columns
                                         Layout.column: hasQuota ? precedingQuotas % metricsGrid.columns : 0
                                         Layout.row: hasQuota ? Math.floor(precedingQuotas / metricsGrid.columns)

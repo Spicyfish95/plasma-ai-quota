@@ -40,7 +40,11 @@ PlasmoidItem {
             no_quota: tr("No quota data returned", "接口未返回可用额度")
         })
     property var providers: []
-    readonly property bool horizontalCards: settings.cardLayout === 1
+    readonly property bool tabsMode: settings.providerDisplay === 1
+    readonly property bool horizontalCards: !tabsMode && settings.cardLayout === 1
+    readonly property int quotaStyle: settings.quotaStyle === 1 || settings.quotaStyle === 2 ? settings.quotaStyle : 0
+    readonly property bool circularStyle: quotaStyle !== 0
+    property string selectedProviderId: ""
     readonly property var orderedProviders: {
         const order = readProviderOrder(settings.providerOrder);
         const byId = new Map(providers.map(provider => [provider.id, provider]));
@@ -53,7 +57,8 @@ PlasmoidItem {
         }
         return sorted.concat(Array.from(byId.values()));
     }
-    property var history: Object.create(null)
+    readonly property int selectedProviderIndex: Math.max(0, orderedProviders.findIndex(provider => provider.id === selectedProviderId))
+    readonly property var visibleProviders: tabsMode ? orderedProviders.slice(selectedProviderIndex, selectedProviderIndex + 1) : orderedProviders
     property var previousReadings: Object.create(null)
     readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || systemColors.progressAccent
     SystemAccent { id: systemColors }
@@ -65,7 +70,7 @@ PlasmoidItem {
     property var configIssues: []
     property string pendingCommand: ""
     property string globalError: ""
-    readonly property date lastUpdate: new Date(providers.reduce((timestamp, provider) => provider.rows.length > 0 ? Math.max(timestamp, provider.timestamp * 1000) : timestamp, 0))
+    readonly property date lastUpdate: new Date(visibleProviders.reduce((timestamp, provider) => provider.rows.length > 0 ? Math.max(timestamp, provider.timestamp * 1000) : timestamp, 0))
 
     Plasmoid.title: titleText
     Plasmoid.icon: "view-statistics"
@@ -132,22 +137,6 @@ PlasmoidItem {
                     }));
             }
         }
-        const samples = Object.create(null);
-        for (const provider of entries) {
-            provider.rows.forEach((metric, index) => {
-                if (metric.remaining === null)
-                    return;
-                const key = metricKey(provider, metric, index);
-                const series = history[key] || [];
-                const last = series[series.length - 1];
-                samples[key] = provider.error || last?.time === provider.timestamp ? series : [...series.slice(-29),
-                    {
-                        time: provider.timestamp,
-                        percent: metric.remaining
-                    }
-                ];
-            });
-        }
         const readings = Object.create(null);
         for (const provider of providers) {
             provider.rows.forEach((metric, index) => {
@@ -156,7 +145,6 @@ PlasmoidItem {
             });
         }
         previousReadings = readings;
-        history = samples;
         providers = entries;
         if (discovery)
             configIssues = result.configIssues || [];
@@ -203,7 +191,7 @@ PlasmoidItem {
     function resetLines(rows) {
         const groups = new Map();
         for (const metric of rows) {
-            if (metric.reset === null)
+            if (metric.reset === null || metric.remaining !== null)
                 continue;
             const time = Qt.formatDateTime(new Date(metric.reset * 1000), "MM-dd HH:mm");
             const titles = groups.get(time) || [];
@@ -284,12 +272,6 @@ PlasmoidItem {
         }
         function onApiRevisionChanged() {
             root.providers = root.providers.filter(provider => !provider.id.startsWith("api:"));
-            const localHistory = Object.create(null);
-            for (const key of Object.keys(root.history)) {
-                if (!key.startsWith('["api:'))
-                    localHistory[key] = root.history[key];
-            }
-            root.history = localHistory;
             refreshAfterCommand.restart();
         }
     }
@@ -383,6 +365,41 @@ PlasmoidItem {
             }
         }
 
+        PlasmaComponents.TabBar {
+            id: providerTabs
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: root.tabsMode && root.orderedProviders.length > 0
+            clip: true
+            currentIndex: root.orderedProviders.length ? root.selectedProviderIndex : -1
+
+            Repeater {
+                model: root.orderedProviders.map(provider => provider.id)
+
+                PlasmaComponents.TabButton {
+                    id: providerTab
+                    required property string modelData
+                    readonly property string providerName: root.orderedProviders.find(provider => provider.id === modelData)?.name ?? ""
+                    width: Math.min(implicitWidth, providerTabs.availableWidth)
+                    text: providerName.replace(/&/g, "&&")
+                    Accessible.name: providerName
+                    contentItem: PlasmaComponents.Label {
+                        text: providerTab.providerName
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        font.bold: providerTab.checked
+                    }
+                    PlasmaComponents.ToolTip.text: providerName
+                    PlasmaComponents.ToolTip.visible: hovered && implicitWidth > width
+                    onClicked: root.selectedProviderId = modelData
+                }
+            }
+        }
+
         PlasmaComponents.ScrollView {
             id: scroller
             Layout.fillWidth: true
@@ -407,7 +424,7 @@ PlasmoidItem {
                     id: cards
                     Layout.fillWidth: true
                     readonly property real minimumCardWidth: Kirigami.Units.gridUnit * 8
-                    columns: root.horizontalCards ? Math.max(1, Math.min(root.orderedProviders.length,
+                    columns: root.horizontalCards ? Math.max(1, Math.min(root.visibleProviders.length,
                         Math.floor((scroller.availableWidth + columnSpacing) / (minimumCardWidth + columnSpacing)))) : 1
                     uniformCellWidths: true
                     columnSpacing: Kirigami.Units.smallSpacing
@@ -422,7 +439,7 @@ PlasmoidItem {
                         const slots = [];
                         let row = 0;
                         let column = 0;
-                        for (const provider of root.orderedProviders) {
+                        for (const provider of root.visibleProviders) {
                             if (provider.rows.some(metric => metric.quotaGroup)) {
                                 if (column > 0)
                                     row++;
@@ -444,7 +461,7 @@ PlasmoidItem {
                         return slots;
                     }
                     readonly property var previewOrder: {
-                        const ids = root.orderedProviders.map(provider => provider.id);
+                        const ids = root.visibleProviders.map(provider => provider.id);
                         const from = ids.indexOf(draggingId);
                         const to = ids.indexOf(targetId);
                         if (from >= 0 && to >= 0 && from !== to)
@@ -506,7 +523,7 @@ PlasmoidItem {
 
                     Repeater {
                         id: cardRepeater
-                        model: root.orderedProviders
+                        model: root.visibleProviders
 
                         delegate: Rectangle {
                             id: card
@@ -557,7 +574,7 @@ PlasmoidItem {
                                 anchors.right: parent.right
                                 anchors.margins: Kirigami.Units.smallSpacing + 2
                                 z: 1
-                                visible: root.orderedProviders.length > 1 && (cardHover.hovered || hovered || card.floating)
+                                visible: !root.tabsMode && root.visibleProviders.length > 1 && (cardHover.hovered || hovered || card.floating)
                                 icon.name: "transform-move"
                                 text: root.tr("Drag to reorder", "拖动排序")
                                 display: PlasmaComponents.ToolButton.IconOnly
@@ -607,7 +624,7 @@ PlasmoidItem {
                                 RowLayout {
                                     Layout.fillWidth: true
                                     Layout.minimumHeight: Math.max(Kirigami.Units.gridUnit * 1.6, grip.implicitHeight)
-                                    Layout.rightMargin: root.orderedProviders.length > 1 ? grip.implicitWidth + Kirigami.Units.smallSpacing : 0
+                                    Layout.rightMargin: !root.tabsMode && root.visibleProviders.length > 1 ? grip.implicitWidth + Kirigami.Units.smallSpacing : 0
 
                                     PlasmaComponents.Label {
                                         Layout.fillWidth: true
@@ -622,12 +639,6 @@ PlasmoidItem {
                                         text: root.tr("As of ", "上次 ") + Qt.formatDateTime(new Date(card.provider.timestamp * 1000), "MM-dd HH:mm")
                                         opacity: 0.75
                                     }
-                                    PlasmaComponents.Label {
-                                        visible: metricsGrid.quotaCount > 0 && !metricsGrid.grouped
-                                        text: root.measureLabel
-                                        opacity: 0.75
-                                    }
-
                                 }
 
                                 PlasmaComponents.Label {
@@ -648,7 +659,8 @@ PlasmoidItem {
                                     rowSpacing: Kirigami.Units.smallSpacing
                                     readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
                                     readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
-                                    readonly property bool circularStyle: root.settings.quotaStyle === 1 || root.settings.quotaStyle === 2
+                                    readonly property real minimumMetricWidth: Kirigami.Units.gridUnit * (root.circularStyle ? 7.5 : 7)
+                                    readonly property int columnsThatFit: Math.max(1, Math.floor((card.width - 2 * details.anchors.margins + columnSpacing) / (minimumMetricWidth + columnSpacing)))
                                     readonly property var groups: root.metricGroups(card.provider.rows)
                                     readonly property bool grouped: groups.some(group => group.name.length > 0)
                                     readonly property var positions: {
@@ -658,14 +670,15 @@ PlasmoidItem {
                                             if (group.name)
                                                 row++;
                                             group.indexes.forEach((index, column) => {
-                                                positions[index] = {row: row, column: column, span: group.name ? 1 : columns};
+                                                positions[index] = {row: row + Math.floor(column / columns), column: column % columns,
+                                                    span: group.name ? 1 : columns};
                                             });
-                                            row++;
+                                            row += Math.ceil(group.indexes.length / columns);
                                         });
                                         return positions;
                                     }
-                                    columns: grouped ? Math.max(1, ...groups.map(group => group.indexes.length))
-                                        : accountQuota && !circularStyle ? Math.max(1, quotaCount) : 1
+                                    columns: Math.min(columnsThatFit, grouped ? Math.max(1, ...groups.map(group => group.indexes.length))
+                                        : accountQuota ? Math.max(1, quotaCount) : 1)
 
                                 Repeater {
                                     model: metricsGrid.grouped ? metricsGrid.groups : []
@@ -673,7 +686,6 @@ PlasmoidItem {
                                     RowLayout {
                                         id: groupHeader
                                         required property var modelData
-                                        required property int index
                                         visible: !!modelData.name
                                         Layout.row: metricsGrid.positions[modelData.indexes[0]].row - (visible ? 1 : 0)
                                         Layout.column: 0
@@ -688,11 +700,6 @@ PlasmoidItem {
                                             textFormat: Text.PlainText
                                             font.bold: true
                                             wrapMode: Text.Wrap
-                                        }
-                                        PlasmaComponents.Label {
-                                            visible: groupHeader.index === metricsGrid.groups.findIndex(group => group.name)
-                                            text: root.measureLabel
-                                            opacity: 0.75
                                         }
                                     }
                                 }
@@ -709,8 +716,12 @@ PlasmoidItem {
                                         readonly property bool hasQuota: metric.remaining !== null
                                         readonly property int precedingQuotas: card.provider.rows.slice(0, index).filter(item => item.remaining !== null).length
                                         readonly property string key: root.metricKey(card.provider, metric, index)
-                                        readonly property int style: root.settings.quotaStyle
-                                        readonly property bool circular: hasQuota && (style === 1 || style === 2)
+                                        readonly property bool circular: hasQuota && root.circularStyle
+                                        readonly property string title: root.rowLabel(metric) + (hasQuota ? " · " + root.measureLabel : "")
+                                        readonly property string resetText: metric.reset === null
+                                            ? root.tr("No reset information", "无重置信息")
+                                            : root.tr("Reset ", "重置于 ") + Qt.formatDateTime(new Date(metric.reset * 1000), "MM-dd HH:mm")
+                                        readonly property real dialSize: Math.round(Kirigami.Units.gridUnit * 3.15)
                                         readonly property real targetPercent: hasQuota ? root.gaugeValue(metric) : 0
                                         property real displayedPercent: 0
                                         property bool ready: false
@@ -735,37 +746,65 @@ PlasmoidItem {
                                             NumberAnimation { duration: 380; easing.type: Easing.InOutCubic }
                                         }
 
-                                        PlasmaComponents.Label {
+                                        RowLayout {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
-                                            visible: !metricItem.hasBalance && metricItem.metric.quotaGroup !== metricItem.metric.label
+                                            visible: !metricItem.hasBalance
                                             Layout.bottomMargin: metricItem.hasQuota ? Kirigami.Units.smallSpacing : 0
-                                            text: root.rowLabel(metricItem.metric)
-                                            textFormat: Text.PlainText
-                                            wrapMode: Text.Wrap
-                                            horizontalAlignment: metricItem.circular ? Text.AlignHCenter : Text.AlignLeft
-                                        }
+                                            spacing: Kirigami.Units.smallSpacing
 
-                                        QuotaGraphic {
-                                            id: dial
-                                            visible: metricItem.circular
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-                                            style: metricItem.style
-                                            percent: metricItem.displayedPercent
-                                            accent: root.progressColor
-                                            Accessible.name: root.rowLabel(metricItem.metric) + " " + root.measureLabel + " " + root.rowValue(metricItem.metric)
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                spacing: Kirigami.Units.smallSpacing
+
+                                                PlasmaComponents.Label {
+                                                    Layout.fillWidth: true
+                                                    text: metricItem.title
+                                                    textFormat: Text.PlainText
+                                                    wrapMode: Text.Wrap
+                                                }
+                                                PlasmaComponents.Label {
+                                                    Layout.fillWidth: true
+                                                    visible: metricItem.circular
+                                                    text: metricItem.resetText
+                                                    wrapMode: Text.Wrap
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                    opacity: 0.75
+                                                }
+                                            }
 
                                             PlasmaComponents.Label {
-                                                anchors.centerIn: parent
-                                                width: Math.max(1, Math.min(dial.width, dial.height) - 12)
-                                                horizontalAlignment: Text.AlignHCenter
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                Layout.alignment: Qt.AlignTop
+                                                visible: metricItem.hasQuota && !metricItem.circular
+                                                text: metricItem.resetText
+                                                wrapMode: Text.Wrap
+                                                horizontalAlignment: Text.AlignRight
                                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                minimumPointSize: 6
-                                                fontSizeMode: Text.HorizontalFit
-                                                font.bold: true
-                                                text: root.formatPercent(Math.round(metricItem.displayedPercent))
+                                                opacity: 0.75
+                                            }
+
+                                            QuotaGraphic {
+                                                id: dial
+                                                visible: metricItem.circular
+                                                Layout.preferredWidth: metricItem.dialSize
+                                                Layout.preferredHeight: metricItem.dialSize
+                                                style: root.quotaStyle
+                                                percent: metricItem.displayedPercent
+                                                accent: root.progressColor
+                                                Accessible.name: metricItem.title + " " + root.rowValue(metricItem.metric)
+
+                                                PlasmaComponents.Label {
+                                                    anchors.centerIn: parent
+                                                    width: Math.max(1, dial.width - 12)
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    minimumPointSize: 6
+                                                    fontSizeMode: Text.HorizontalFit
+                                                    font.bold: true
+                                                    text: root.formatPercent(Math.round(metricItem.displayedPercent))
+                                                }
                                             }
                                         }
 
@@ -782,7 +821,7 @@ PlasmoidItem {
                                         Rectangle {
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: Math.round(Kirigami.Units.gridUnit * 0.45)
-                                            visible: metricItem.hasQuota && metricItem.style === 0
+                                            visible: metricItem.hasQuota && !metricItem.circular
                                             radius: height / 2
                                             color: Qt.alpha(Kirigami.Theme.textColor, 0.18)
                                             Accessible.name: root.rowLabel(metricItem.metric) + " " + root.rowValue(metricItem.metric)
@@ -793,17 +832,6 @@ PlasmoidItem {
                                                 radius: Math.min(width, height) / 2
                                                 color: root.progressColor
                                             }
-                                        }
-
-                                        QuotaGraphic {
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.65
-                                            visible: metricItem.hasQuota && metricItem.style === 3
-                                            style: 3
-                                            percent: metricItem.displayedPercent
-                                            accent: root.progressColor
-                                            used: root.showUsed
-                                            samples: root.history[metricItem.key] || []
                                         }
 
                                         Rectangle {

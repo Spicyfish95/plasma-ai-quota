@@ -12,7 +12,8 @@ Controls.ScrollView {
     property alias cfg_refreshMinutes: interval.value
     property alias cfg_showCodex: codex.checked
     property alias cfg_showAntigravity: antigravity.checked
-    property alias cfg_quotaStyle: style.currentIndex
+    property int cfg_quotaStyle: 0
+    property alias cfg_providerDisplay: providerDisplay.currentIndex
     property alias cfg_quotaMode: mode.currentIndex
     property alias cfg_balanceCurrency: currency.currentIndex
     property alias cfg_cardLayout: arrangement.currentIndex
@@ -25,6 +26,7 @@ Controls.ScrollView {
 
     function saveConfig() {
         cfg_customProgressColor = effectiveColor;
+        cfg_quotaStyle = style.currentIndex;
     }
 
     contentWidth: availableWidth
@@ -46,12 +48,20 @@ Controls.ScrollView {
             columnSpacing: page.inset
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 25
+            Controls.Label { text: page.tr("Display style", "显示样式") }
+            Controls.ComboBox {
+                id: providerDisplay
+                Layout.fillWidth: true
+                model: page.chinese ? ["全局", "标签"] : ["All providers", "Provider tabs"]
+            }
             Controls.Label { text: page.tr("Progress style", "进度样式") }
             Controls.ComboBox {
                 id: style
                 Layout.fillWidth: true
-                model: page.chinese ? ["普通进度条", "圆形进度", "圆形水位进度", "趋势图"]
-                    : ["Progress bar", "Circular", "Water level", "Trend chart"]
+                model: page.chinese ? ["普通进度条", "圆形进度", "圆形水位进度"]
+                    : ["Progress bar", "Circular", "Water level"]
+                currentIndex: page.cfg_quotaStyle === 1 || page.cfg_quotaStyle === 2 ? page.cfg_quotaStyle : 0
+                onActivated: index => page.cfg_quotaStyle = index
             }
             Controls.Label { text: page.tr("Progress color", "进度颜色") }
             RowLayout {
@@ -86,7 +96,7 @@ Controls.ScrollView {
                     onClicked: page.cfg_customProgressColor = ""
                 }
             }
-            Controls.Label { text: page.tr("Measure", "显示方式") }
+            Controls.Label { text: page.tr("Measure", "额度计算") }
             Controls.ComboBox {
                 id: mode
                 Layout.fillWidth: true
@@ -98,10 +108,14 @@ Controls.ScrollView {
                 Layout.fillWidth: true
                 model: page.chinese ? ["人民币 ¥", "美元 $"] : ["Yuan ¥", "US dollar $"]
             }
-            Controls.Label { text: page.tr("Card layout", "卡片布局") }
+            Controls.Label {
+                text: page.tr("Card layout", "卡片布局")
+                enabled: providerDisplay.currentIndex === 0
+            }
             Controls.ComboBox {
                 id: arrangement
                 Layout.fillWidth: true
+                enabled: providerDisplay.currentIndex === 0
                 model: page.chinese ? ["纵向排列", "横向排列"] : ["Vertical", "Horizontal"]
             }
         }

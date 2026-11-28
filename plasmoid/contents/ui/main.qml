@@ -7,6 +7,7 @@ import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as Plasma5Support
 import org.kde.plasma.plasmoid
+import org.kde.taskmanager as TaskManager
 import "Backend.js" as Backend
 import "ProgressColor.js" as ProgressColor
 
@@ -86,6 +87,9 @@ PlasmoidItem {
     property var configIssues: []
     property string pendingCommand: ""
     property string globalError: ""
+    property var sessionUsage: null
+    property bool antigravityWindowOpen: false
+    readonly property string sessionCommand: Backend.command(Qt.resolvedUrl("../code/session_usage.py"), [])
     readonly property date lastUpdate: new Date(visibleProviders.reduce((timestamp, provider) => provider.rows.length > 0 ? Math.max(timestamp, provider.timestamp * 1000) : timestamp, 0))
 
     Plasmoid.title: titleText
@@ -97,6 +101,14 @@ PlasmoidItem {
 
     function tr(english, chineseText) {
         return chinese ? chineseText : english;
+    }
+
+    function compactTokens(value) {
+        if (value >= 1000000)
+            return Number((value / 1000000).toFixed(1)) + "M";
+        if (value >= 1000)
+            return Number((value / 1000).toFixed(1)) + "K";
+        return String(value);
     }
 
     function refresh(discover) {
@@ -332,6 +344,51 @@ PlasmoidItem {
         }
     }
 
+    TaskManager.TasksModel {
+        id: desktopTasks
+        groupMode: TaskManager.TasksModel.GroupDisabled
+        filterByActivity: false
+        filterByVirtualDesktop: false
+        filterByScreen: false
+        filterMinimized: false
+
+        function updateAntigravityWindow() {
+            for (let row = 0; row < count; row++) {
+                const windowIndex = index(row, 0);
+                const appId = String(data(windowIndex, TaskManager.AbstractTasksModel.AppId)).toLowerCase();
+                if ((appId === "antigravity" || appId === "antigravity.desktop")
+                    && data(windowIndex, TaskManager.AbstractTasksModel.IsWindow)) {
+                    root.antigravityWindowOpen = true;
+                    return;
+                }
+            }
+            root.antigravityWindowOpen = false;
+        }
+
+        onCountChanged: updateAntigravityWindow()
+        onDataChanged: updateAntigravityWindow()
+        onModelReset: updateAntigravityWindow()
+        Component.onCompleted: updateAntigravityWindow()
+    }
+
+    Plasma5Support.DataSource {
+        id: sessionReader
+        engine: "executable"
+        onNewData: (source, data) => {
+            if (data["exit code"] === undefined)
+                return;
+            disconnectSource(source);
+            if (!root.antigravityWindowOpen)
+                return;
+            try {
+                root.sessionUsage = Number(data["exit code"]) === 0
+                    ? JSON.parse(data.stdout) : null;
+            } catch (error) {
+                root.sessionUsage = null;
+            }
+        }
+    }
+
     compactRepresentation: PlasmaComponents.ToolButton {
         icon.name: "view-statistics"
         text: root.titleText
@@ -347,6 +404,23 @@ PlasmoidItem {
         Layout.preferredHeight: Kirigami.Units.gridUnit * 21
         color: Qt.alpha(root.panelTint, root.panelOpacity)
         radius: Kirigami.Units.cornerRadius
+
+        Timer {
+            running: panel.visible && root.antigravityWindowOpen
+            interval: root.sessionUsage ? 2000 : 10000
+            triggeredOnStart: true
+            repeat: true
+            onRunningChanged: {
+                if (!running) {
+                    root.sessionUsage = null;
+                    sessionReader.disconnectSource(root.sessionCommand);
+                }
+            }
+            onTriggered: {
+                if (running && !sessionReader.connectedSources.includes(root.sessionCommand))
+                    sessionReader.connectSource(root.sessionCommand);
+            }
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -1121,16 +1195,157 @@ PlasmoidItem {
                 }
             }
 
-            PlasmaComponents.Label {
+            RowLayout {
                 Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.smallSpacing
                 Layout.rightMargin: Kirigami.Units.smallSpacing
                 Layout.bottomMargin: Kirigami.Units.smallSpacing
-                horizontalAlignment: Text.AlignRight
-                visible: root.lastUpdate.getTime() > 0
-                text: root.tr("Last updated ", "最近更新 ") + Qt.formatTime(root.lastUpdate, "HH:mm:ss")
-                color: root.panelForeground
-                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                opacity: 0.68
+                visible: root.sessionUsage !== null || root.lastUpdate.getTime() > 0
+
+                PlasmaComponents.ToolButton {
+                    id: sessionBadge
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.maximumWidth: implicitWidth
+                    visible: root.sessionUsage !== null
+                    readonly property var usage: root.sessionUsage
+                    readonly property string sessionTitle: usage && usage.title ? usage.title : root.tr("Untitled session", "未命名会话")
+                    readonly property string contextText: usage ? root.compactTokens(usage.context) + "/"
+                        + (usage.capacity ? (usage.estimatedCapacity ? "~" : "") + root.compactTokens(usage.capacity) : "—") : ""
+                    readonly property bool hasCapacity: usage !== null && usage.capacity > 0
+                    readonly property real contextFraction: hasCapacity ? usage.context / usage.capacity : 0
+                    readonly property string contextPercent: hasCapacity
+                        ? (usage.estimatedCapacity ? "~" : "") + root.formatPercent(Math.round(contextFraction * 100)) : "—"
+                    readonly property string rateText: usage && usage.rate !== null ? Number(usage.rate.toFixed(1)) + " tok/s" : "— tok/s"
+                    readonly property string cacheText: usage && usage.cacheHit !== null
+                        ? root.formatPercent(Math.round(usage.cacheHit * 100)) : "—"
+                    text: sessionTitle + " · " + root.tr("Context ", "上下文 ") + contextPercent + " · " + rateText + " · " + root.tr("Cache ", "缓存 ") + cacheText
+                    padding: Kirigami.Units.smallSpacing
+                    hoverEnabled: true
+                    background: Rectangle {
+                        color: Qt.alpha(root.panelForeground, sessionBadge.hovered ? 0.14 : 0.08)
+                        radius: Kirigami.Units.smallSpacing * 2
+                    }
+                    contentItem: ColumnLayout {
+                        spacing: Kirigami.Units.smallSpacing
+
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 0
+                            text: sessionBadge.sessionTitle
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: root.panelForeground
+                            font.bold: true
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Kirigami.Units.smallSpacing
+
+                            PlasmaComponents.Label {
+                                text: root.tr("Context", "上下文")
+                                color: root.panelForeground
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            }
+
+                            Rectangle {
+                                id: contextTrack
+                                visible: sessionBadge.hasCapacity
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                                Layout.preferredHeight: Math.max(4, Kirigami.Units.smallSpacing)
+                                radius: height / 2
+                                color: Qt.alpha(root.panelForeground, 0.16)
+
+                                Rectangle {
+                                    width: contextTrack.width * Math.min(1, sessionBadge.contextFraction)
+                                    height: contextTrack.height
+                                    radius: height / 2
+                                    color: root.progressColor
+                                    Behavior on width {
+                                        NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic }
+                                    }
+                                }
+                            }
+
+                            PlasmaComponents.Label {
+                                text: sessionBadge.contextPercent
+                                color: root.panelForeground
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            }
+
+                            PlasmaComponents.Label {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: "· " + sessionBadge.rateText + " · " + root.tr("Cache ", "缓存 ") + sessionBadge.cacheText
+                                color: root.panelForeground
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                    PlasmaComponents.ToolTip {
+                        id: sessionDetails
+                        parent: sessionBadge
+                        x: 0
+                        width: Math.min(panel.width - Kirigami.Units.smallSpacing * 2, Kirigami.Units.gridUnit * 16)
+                        text: sessionBadge.usage ? root.tr("Antigravity session tokens", "Antigravity 会话 Token") : ""
+                        visible: sessionBadge.hovered && sessionBadge.visible
+                        contentItem: ColumnLayout {
+                            PlasmaComponents.Label {
+                                Layout.fillWidth: true
+                                font.bold: true
+                                text: sessionDetails.text
+                            }
+                            PlasmaComponents.Label {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: sessionBadge.sessionTitle
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                            }
+                            Repeater {
+                                model: sessionBadge.usage ? [
+                                    [root.tr("Context", "上下文"), sessionBadge.contextText + " tok"],
+                                    [root.tr("Output rate", "输出速率"), sessionBadge.rateText],
+                                    [root.tr("Cache hit", "缓存命中"), sessionBadge.cacheText],
+                                    [root.tr("Total tokens", "累计 Token"), root.compactTokens(sessionBadge.usage.total)],
+                                    [root.tr("Uncached input", "未缓存输入"), root.compactTokens(sessionBadge.usage.rawInput)],
+                                    [root.tr("Cache read", "缓存读取"), root.compactTokens(sessionBadge.usage.cacheRead)],
+                                    [root.tr("Cache write", "缓存写入"), root.compactTokens(sessionBadge.usage.cacheWrite)],
+                                    [root.tr("Output", "输出"), root.compactTokens(sessionBadge.usage.output)]
+                                ] : []
+                                RowLayout {
+                                    id: detailLine
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    PlasmaComponents.Label {
+                                        Layout.fillWidth: true
+                                        text: detailLine.modelData[0]
+                                    }
+                                    PlasmaComponents.Label { text: detailLine.modelData[1] }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                PlasmaComponents.Label {
+                    id: updatedLabel
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: implicitWidth
+                    Layout.alignment: Qt.AlignBottom
+                    horizontalAlignment: Text.AlignRight
+                    visible: root.lastUpdate.getTime() > 0
+                    text: root.tr("Last updated ", "最近更新 ") + Qt.formatTime(root.lastUpdate, "HH:mm:ss")
+                    color: root.panelForeground
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    opacity: 0.68
+                }
             }
         }
     }

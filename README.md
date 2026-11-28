@@ -17,7 +17,11 @@
 
 用量以「近 24 小时」摘要显示。Codex 请求数按新增用量记录估算，范围限本机日志；缓存命中显示命中的输入 Token 数。仅返回余额的服务商会显示余额，额外用量可通过服务商实际提供的接口与字段配置。
 
+小部件在左下角显示本机 Antigravity 主会话的标题，下方以进度条和百分比显示上下文占用，旁边显示输出速率和缓存命中率。优先选择仍在运行的主会话，其次选择最近更新的会话。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。面板可见且有 Antigravity 窗口时，只读查询本机 SQLite，已有统计时每两秒更新，无数据时每十秒重试。关闭最后一个 Antigravity 窗口后，会话栏隐藏并停止查询，重新打开窗口时恢复。会话统计独立于账户额度刷新。速率以具有有效耗时的请求输出 Token 总数除以其总耗时。`~` 表示按模型参考容量计算，容量缺失时上下文仅显示 `—`。统计范围为选中的主会话，参考 [GravityBox 的会话 HUD 指标说明](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD_ARCHITECTURE.md)。
+
 ## 安装
+
+`0.3.37` 已在 CachyOS 的 Plasma 6 桌面验证会话栏。打开 Antigravity 后显示会话标题、上下文进度、速率和缓存命中率，关闭窗口后会话栏隐藏。
 
 依赖 KDE Plasma 6（含 Plasma5Support 的 `executable` 数据引擎）和 Python 3。Codex 需要可运行的 `codex` 命令，或 CachyOS 上 ChatGPT 桌面应用随附的 `/usr/lib/chatgpt/resources/codex`。
 

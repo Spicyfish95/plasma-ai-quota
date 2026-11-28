@@ -6,6 +6,8 @@ Canvas {
 
     required property int style
     required property real percent
+    property real ringThickness: Math.round(Kirigami.Units.gridUnit * 0.45)
+    readonly property real strokeWidth: style === 1 ? ringThickness : 3
     property real phase: 0
     property color accent: Kirigami.Theme.highlightColor
     property color foreground: Kirigami.Theme.textColor
@@ -14,6 +16,7 @@ Canvas {
     property color markerColor: Kirigami.Theme.negativeTextColor
 
     onStyleChanged: requestPaint()
+    onStrokeWidthChanged: requestPaint()
     onPercentChanged: requestPaint()
     onPhaseChanged: requestPaint()
     onAccentChanged: requestPaint()
@@ -38,11 +41,11 @@ Canvas {
         context.clearRect(0, 0, width, height);
         const centerX = width / 2;
         const centerY = height / 2;
-        const radius = Math.min(width, height) / 2 - 3;
+        const radius = Math.min(width, height) / 2 - strokeWidth / 2 - 1.5;
         if (radius < 4)
             return;
         const start = -Math.PI / 2;
-        context.lineWidth = 3;
+        context.lineWidth = strokeWidth;
         context.lineCap = "round";
         if (style === 2) {
             drawWater(context, centerX, centerY, radius);
@@ -67,11 +70,9 @@ Canvas {
         context.lineCap = "butt";
         context.beginPath();
         const angle = start + (clockwise ? -1 : 1) * 2 * Math.PI * threshold / 100;
-        context.moveTo(centerX + (radius - 3) * Math.cos(angle), centerY + (radius - 3) * Math.sin(angle));
-        context.lineTo(centerX + (radius + 2) * Math.cos(angle), centerY + (radius + 2) * Math.sin(angle));
-        context.strokeStyle = "white";
-        context.lineWidth = 4;
-        context.stroke();
+        const halfStroke = strokeWidth / 2;
+        context.moveTo(centerX + (radius - halfStroke) * Math.cos(angle), centerY + (radius - halfStroke) * Math.sin(angle));
+        context.lineTo(centerX + (radius + halfStroke) * Math.cos(angle), centerY + (radius + halfStroke) * Math.sin(angle));
         context.strokeStyle = markerColor;
         context.lineWidth = 2;
         context.stroke();

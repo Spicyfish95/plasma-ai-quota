@@ -63,8 +63,9 @@ PlasmoidItem {
     readonly property color progressColor: ProgressColor.normalize(settings.customProgressColor) || systemColors.progressAccent
     readonly property color panelInk: "#222222"
     readonly property color panelTint: ProgressColor.normalize(settings.panelBackgroundColor) || "#ffffff"
-    readonly property bool frostedBackground: settings.panelBackgroundEffect === 2 || settings.cardBackgroundEffect === 2
     readonly property real panelOpacity: settings.panelBackgroundEffect === 0 ? 1 : settings.panelBackgroundOpacity / 100
+    readonly property bool frostedBackground: panelOpacity < 1 && (settings.panelBackgroundEffect === 2 || settings.cardBackgroundEffect === 2)
+    readonly property real progressThickness: Math.round(Kirigami.Units.gridUnit * 0.45)
     readonly property color panelForeground: Kirigami.ColorUtils.brightnessForColor(panelTint) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property color cardTint: ProgressColor.normalize(settings.cardBackgroundColor) || "#ffffff"
     readonly property real cardOpacity: settings.cardBackgroundEffect === 0 ? 1 : settings.cardBackgroundOpacity / 100
@@ -388,6 +389,14 @@ PlasmoidItem {
                 }
             }
 
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                Layout.rightMargin: Kirigami.Units.smallSpacing
+                Layout.preferredHeight: 1
+                color: Qt.alpha(root.panelForeground, 0.2)
+            }
+
             PlasmaComponents.TabBar {
                 id: providerTabs
                 Layout.fillWidth: true
@@ -689,6 +698,13 @@ PlasmoidItem {
                                         }
                                     }
 
+                                    Rectangle {
+                                        visible: !root.tabsMode
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 1
+                                        color: Qt.alpha(root.cardInk, 0.2)
+                                    }
+
                                     PlasmaComponents.Label {
                                         Layout.fillWidth: true
                                         visible: !!card.provider.error
@@ -831,6 +847,7 @@ PlasmoidItem {
                                                         Layout.preferredWidth: metricItem.dialSize
                                                         Layout.preferredHeight: metricItem.dialSize
                                                         style: root.quotaStyle
+                                                        ringThickness: root.progressThickness
                                                         percent: metricItem.displayedPercent
                                                         accent: metricItem.fillColor
                                                         foreground: metricItem.ink
@@ -841,7 +858,7 @@ PlasmoidItem {
 
                                                         ColumnLayout {
                                                             anchors.centerIn: parent
-                                                            width: dial.width - Kirigami.Units.smallSpacing * 3
+                                                            width: dial.width - 2 * dial.strokeWidth - Kirigami.Units.smallSpacing
                                                             spacing: 0
 
                                                             PlasmaComponents.Label {
@@ -862,7 +879,7 @@ PlasmoidItem {
                                                                 fontSizeMode: Text.HorizontalFit
                                                                 font.bold: true
                                                                 text: root.formatPercent(Math.round(metricItem.displayedPercent))
-                                                            color: dial.style === 1 && metricItem.lowQuota ? root.dangerColor : metricItem.ink
+                                                                color: dial.style === 1 && metricItem.lowQuota ? root.dangerColor : metricItem.ink
                                                             }
                                                         }
                                                     }
@@ -936,7 +953,7 @@ PlasmoidItem {
 
                                                 Rectangle {
                                                     Layout.fillWidth: true
-                                                    Layout.preferredHeight: Math.round(Kirigami.Units.gridUnit * 0.45)
+                                                    Layout.preferredHeight: root.progressThickness
                                                     visible: metricItem.quotaCard && !metricItem.circular
                                                     radius: height / 2
                                                     color: Qt.alpha(metricItem.ink, 0.18)
@@ -951,27 +968,50 @@ PlasmoidItem {
                                                     }
                                                     Rectangle {
                                                         visible: root.lowQuotaThreshold > 0
-                                                        width: 4
+                                                        width: 2
                                                         height: parent.height
                                                         x: (parent.width - width) * (root.barClearsFromLeft
                                                             ? 1 - metricItem.thresholdPercent / 100 : metricItem.thresholdPercent / 100)
                                                         radius: width / 2
-                                                        border.width: 1
-                                                        border.color: "white"
                                                         color: root.dangerColor
                                                     }
                                                 }
+                                                RowLayout {
+                                                    visible: metricItem.hasBalance && metricItem.apiMetric
+                                                    Layout.fillWidth: true
+                                                    Layout.minimumWidth: 0
+
+                                                    PlasmaComponents.Label {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        text: metricItem.title
+                                                        color: metricItem.ink
+                                                        textFormat: Text.PlainText
+                                                        wrapMode: Text.Wrap
+                                                    }
+                                                    PlasmaComponents.Label {
+                                                        Layout.minimumWidth: 0
+                                                        horizontalAlignment: Text.AlignRight
+                                                        font.bold: true
+                                                        text: metricItem.hasBalance ? root.balanceValue(metricItem.metric)
+                                                            + (metricItem.metric.currency ? " · " + metricItem.metric.currency : "") : ""
+                                                        color: metricItem.ink
+                                                        textFormat: Text.PlainText
+                                                        wrapMode: Text.Wrap
+                                                    }
+                                                }
+
                                                 Rectangle {
-                                                    visible: metricItem.hasBalance
+                                                    visible: metricItem.hasBalance && !metricItem.apiMetric
                                                     Layout.fillWidth: true
                                                     implicitHeight: amountDetails.implicitHeight + 2 * amountDetails.anchors.margins
                                                     radius: Kirigami.Units.cornerRadius
-                                                    color: metricItem.apiMetric ? "transparent" : Qt.alpha(Kirigami.Theme.highlightColor, 0.09)
+                                                    color: Qt.alpha(Kirigami.Theme.highlightColor, 0.09)
 
                                                     ColumnLayout {
                                                         id: amountDetails
                                                         anchors.fill: parent
-                                                        anchors.margins: metricItem.apiMetric ? 0 : Kirigami.Units.smallSpacing
+                                                        anchors.margins: Kirigami.Units.smallSpacing
                                                         spacing: 1
 
                                                         RowLayout {

@@ -851,15 +851,6 @@ PlasmoidItem {
                                                     color: metricItem.ink
                                                     opacity: 0.75
                                                 }
-                                                PlasmaComponents.Label {
-                                                    Layout.fillWidth: true
-                                                    visible: metricItem.circular && root.lowQuotaThreshold > 0
-                                                    horizontalAlignment: Text.AlignRight
-                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                    wrapMode: Text.Wrap
-                                                    text: root.tr("Low quota at ", "低额度线 ") + root.formatPercent(metricItem.thresholdPercent)
-                                                    color: root.dangerColor
-                                                }
                                             }
 
                                             RowLayout {
@@ -916,15 +907,6 @@ PlasmoidItem {
                                                     color: root.dangerColor
                                                 }
                                             }
-                                            PlasmaComponents.Label {
-                                                Layout.fillWidth: true
-                                                visible: metricItem.quotaCard && !metricItem.circular && root.lowQuotaThreshold > 0
-                                                horizontalAlignment: Text.AlignRight
-                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                text: root.tr("Low quota at ", "低额度线 ") + root.formatPercent(metricItem.thresholdPercent)
-                                                color: root.dangerColor
-                                            }
-
                                             Rectangle {
                                                 visible: metricItem.hasBalance
                                                 Layout.fillWidth: true

@@ -107,11 +107,36 @@ def request_json(url, headers, *, body=None, local=False, timeout=6):
         raise QuotaError("invalid_response") from None
 
 
+def codex_environment():
+    environment = os.environ.copy()
+    proxies = urllib.request.getproxies_environment()
+    if proxies.get("https") or proxies.get("all"):
+        return environment
+    resolver = shutil.which("proxy")
+    if not resolver:
+        return environment
+    try:
+        result = subprocess.run([resolver, "https://chatgpt.com/backend-api/wham/usage"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                text=True, timeout=3, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return environment
+    for route in result.stdout.split():
+        if route == "direct://":
+            break
+        parsed = urllib.parse.urlsplit(route)
+        if parsed.scheme in ("http", "https", "socks5", "socks5h") and parsed.hostname:
+            environment["HTTPS_PROXY"] = route
+            break
+    return environment
+
+
 def codex_rpc(executable):
+    environment = codex_environment()
     deadline = time.monotonic() + 12
     try:
         process = subprocess.Popen([executable, "app-server"], stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=environment)
     except OSError:
         raise QuotaError("codex_missing") from None
     buffer = b""

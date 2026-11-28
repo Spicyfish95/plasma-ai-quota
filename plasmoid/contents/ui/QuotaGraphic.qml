@@ -8,7 +8,7 @@ Canvas {
     required property real percent
     property real phase: 0
     property color accent: Kirigami.Theme.highlightColor
-    readonly property color foreground: Kirigami.Theme.textColor
+    property color foreground: Kirigami.Theme.textColor
 
     onStyleChanged: requestPaint()
     onPercentChanged: requestPaint()

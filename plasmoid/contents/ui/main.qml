@@ -174,6 +174,8 @@ PlasmoidItem {
 
     function rowLabel(metric) {
         let label = metric.labelKey ? labels[metric.label] : metric.label;
+        if (metric.quotaGroup)
+            label = label.replace(/\s+(?:Limit(?:\s+Remaining)?|Remaining)$/i, "");
         if (metric.minutes > 0) {
             if (metric.minutes % 1440 === 0)
                 label = (metric.minutes / 1440) + tr(" d", " 天");
@@ -620,6 +622,11 @@ PlasmoidItem {
                                         text: root.tr("As of ", "上次 ") + Qt.formatDateTime(new Date(card.provider.timestamp * 1000), "MM-dd HH:mm")
                                         opacity: 0.75
                                     }
+                                    PlasmaComponents.Label {
+                                        visible: metricsGrid.quotaCount > 0 && !metricsGrid.grouped
+                                        text: root.measureLabel
+                                        opacity: 0.75
+                                    }
 
                                 }
 
@@ -663,18 +670,30 @@ PlasmoidItem {
                                 Repeater {
                                     model: metricsGrid.grouped ? metricsGrid.groups : []
 
-                                    PlasmaComponents.Label {
+                                    RowLayout {
+                                        id: groupHeader
                                         required property var modelData
+                                        required property int index
                                         visible: !!modelData.name
                                         Layout.row: metricsGrid.positions[modelData.indexes[0]].row - (visible ? 1 : 0)
                                         Layout.column: 0
                                         Layout.columnSpan: metricsGrid.columns
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        text: modelData.name
-                                        textFormat: Text.PlainText
-                                        font.bold: true
-                                        wrapMode: Text.Wrap
+
+                                        PlasmaComponents.Label {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: groupHeader.modelData.name
+                                            textFormat: Text.PlainText
+                                            font.bold: true
+                                            wrapMode: Text.Wrap
+                                        }
+                                        PlasmaComponents.Label {
+                                            visible: groupHeader.index === metricsGrid.groups.findIndex(group => group.name)
+                                            text: root.measureLabel
+                                            opacity: 0.75
+                                        }
                                     }
                                 }
 
@@ -755,14 +774,14 @@ PlasmoidItem {
                                             Layout.minimumWidth: 0
                                             visible: !metricItem.hasBalance && !metricItem.circular
                                             font.bold: true
-                                            text: (metricItem.hasQuota ? root.measureLabel + " " : "") + root.rowValue(metricItem.metric)
+                                            text: root.rowValue(metricItem.metric)
                                             textFormat: Text.PlainText
                                             wrapMode: Text.Wrap
                                         }
 
                                         Rectangle {
                                             Layout.fillWidth: true
-                                            Layout.preferredHeight: Kirigami.Units.smallSpacing
+                                            Layout.preferredHeight: Math.round(Kirigami.Units.gridUnit * 0.45)
                                             visible: metricItem.hasQuota && metricItem.style === 0
                                             radius: height / 2
                                             color: Qt.alpha(Kirigami.Theme.textColor, 0.18)

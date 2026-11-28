@@ -16,7 +16,8 @@ Controls.ScrollView {
     readonly property bool chinese: Qt.locale().name.startsWith("zh")
     property int cfg_codexRefreshMinutes: 5
     property int cfg_antigravityRefreshMinutes: 5
-    property alias cfg_antigravitySessionSeconds: sessionInterval.value
+    property alias cfg_codexSessionSeconds: codexSessionInterval.value
+    property alias cfg_antigravitySessionSeconds: antigravitySessionInterval.value
     property int cfg_quotaStyle: 0
     property alias cfg_resetDisplay: resetDisplay.currentIndex
     property alias cfg_barThickness: barThickness.value
@@ -80,20 +81,20 @@ Controls.ScrollView {
             minutes: page.cfg_codexRefreshMinutes
             onChanged: minutes => page.cfg_codexRefreshMinutes = minutes
         }
+        SessionInterval {
+            id: codexSessionInterval
+            label: page.tr("Codex session interval (seconds)", "Codex 会话统计间隔（秒）")
+            enabled: page.cfg_codexRefreshMinutes > 0
+        }
         RefreshSettings {
             label: page.tr("Automatically refresh Antigravity", "自动刷新 Antigravity")
             minutes: page.cfg_antigravityRefreshMinutes
             onChanged: minutes => page.cfg_antigravityRefreshMinutes = minutes
         }
-        RowLayout {
+        SessionInterval {
+            id: antigravitySessionInterval
+            label: page.tr("Antigravity session interval (seconds)", "Antigravity 会话统计间隔（秒）")
             enabled: page.cfg_antigravityRefreshMinutes > 0
-            Controls.Label { text: page.tr("Antigravity session interval (seconds)", "Antigravity 会话统计间隔（秒）") }
-            Controls.SpinBox {
-                id: sessionInterval
-                from: 2
-                to: 60
-                editable: true
-            }
         }
         Kirigami.Separator {
             Layout.fillWidth: true
@@ -294,6 +295,20 @@ Controls.ScrollView {
         }
         BackgroundOptions { id: cardBackground }
         Item { Layout.preferredHeight: page.inset }
+    }
+
+    component SessionInterval: RowLayout {
+        id: sessionInterval
+        required property string label
+        property alias value: seconds.value
+
+        Controls.Label { text: sessionInterval.label }
+        Controls.SpinBox {
+            id: seconds
+            from: 2
+            to: 60
+            editable: true
+        }
     }
 
     component ThicknessSlider: RowLayout {

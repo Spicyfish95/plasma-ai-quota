@@ -1,5 +1,6 @@
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import sqlite3
 import time
@@ -157,9 +158,94 @@ def latest_session(directory):
     return usage
 
 
+def codex_rollout_usage(stream):
+    info = None
+    previous = None
+    turn = None
+    request_count = 0
+    output = 0
+    rate = None
+    for line in stream:
+        if not any(event in line for event in (b'"token_count"', b'"task_started"', b'"task_complete"')):
+            continue
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if event.get("type") != "event_msg":
+            continue
+        payload = event["payload"]
+        kind = payload["type"]
+        if kind == "task_started":
+            turn = payload.get("turn_id")
+            request_count = 0
+        elif kind == "task_complete":
+            duration = count(payload.get("duration_ms"))
+            first_token = count(payload.get("time_to_first_token_ms"))
+            if turn and turn == payload.get("turn_id") and request_count == 1 and duration > first_token > 0 and output:
+                rate = output * 1000 / (duration - first_token)
+            turn = None
+        elif kind == "token_count":
+            usage = payload.get("info") or {}
+            total = usage.get("total_token_usage")
+            last = usage.get("last_token_usage")
+            if not isinstance(total, dict) or not isinstance(last, dict):
+                continue
+            info = usage
+            if turn and total != previous:
+                request_count += 1
+                output = count(last.get("output_tokens"))
+            previous = total
+    if info is None:
+        return None
+
+    total = info["total_token_usage"]
+    last = info["last_token_usage"]
+    input_tokens = count(total.get("input_tokens"))
+    output_tokens = count(total.get("output_tokens"))
+    cached = total.get("cached_input_tokens")
+    written = total.get("cache_write_input_tokens")
+    cache_read = min(input_tokens, count(cached))
+    cache_write = min(input_tokens - cache_read, count(written))
+    return {"context": count(last.get("input_tokens")) + count(last.get("output_tokens")),
+            "capacity": count(info.get("model_context_window")), "estimatedCapacity": False,
+            "total": input_tokens + output_tokens, "rawInput": input_tokens - cache_read - cache_write,
+            "cacheRead": cache_read if cached is not None else None,
+            "cacheWrite": cache_write if written is not None else None, "output": output_tokens,
+            "cacheHit": cache_read / input_tokens if input_tokens and cached is not None else None,
+            "rate": rate, "estimatedRate": rate is not None}
+
+
+def codex_session(home):
+    with open_readonly(home / "state_5.sqlite") as database:
+        candidate = database.execute(
+            "SELECT rollout_path, title FROM threads WHERE archived = 0 AND agent_role IS NULL "
+            """AND source NOT LIKE '%"subagent"%' """
+            "ORDER BY updated_at DESC, updated_at_ms DESC LIMIT 1"
+        ).fetchone()
+    if candidate is None:
+        return None
+    path, title = candidate
+    with Path(path).open("rb") as stream:
+        offset = max(0, stream.seek(0, os.SEEK_END) - 4 * 1024 * 1024)
+        stream.seek(max(0, offset - 1))
+        if offset:
+            stream.readline()
+        result = codex_rollout_usage(stream)
+        if result is None and offset:
+            stream.seek(0)
+            result = codex_rollout_usage(stream)
+    if result is not None:
+        result["title"] = title.strip()
+    return result
+
+
 if __name__ == "__main__":
+    import sys
+
     try:
-        result = latest_session(Path.home() / ".gemini" / "antigravity")
+        result = (codex_session(Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser())
+                  if sys.argv[1:] == ["codex"] else latest_session(Path.home() / ".gemini" / "antigravity"))
     except (OSError, ValueError, sqlite3.Error):
         result = None
     print(json.dumps(result, allow_nan=False))

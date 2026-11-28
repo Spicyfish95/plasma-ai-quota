@@ -67,11 +67,9 @@ PlasmoidItem {
     readonly property color panelInk: "#222222"
     readonly property color panelTint: ProgressColor.normalize(settings.panelBackgroundColor) || "#ffffff"
     readonly property real panelOpacity: settings.panelBackgroundEffect === 0 ? 1 : settings.panelBackgroundOpacity / 100
-    readonly property bool frostedBackground: panelOpacity < 1 && (settings.panelBackgroundEffect === 2 || settings.cardBackgroundEffect === 2)
     readonly property color panelForeground: Kirigami.ColorUtils.brightnessForColor(panelTint) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property color cardTint: ProgressColor.normalize(settings.cardBackgroundColor) || "#ffffff"
     readonly property real cardOpacity: settings.cardBackgroundEffect === 0 ? 1 : settings.cardBackgroundOpacity / 100
-    readonly property color cardSurface: Qt.alpha(cardTint, cardOpacity)
     readonly property color cardInk: Kirigami.ColorUtils.brightnessForColor(
         Kirigami.ColorUtils.tintWithAlpha(panelTint, cardTint, cardOpacity)) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property bool barClearsFromLeft: settings.barDirection === 0
@@ -92,20 +90,8 @@ PlasmoidItem {
     property var manualCooldowns: ({})
     property string pendingCommand: ""
     property string globalError: ""
-    property var sessionUsage: null
+    property var sessionUsages: ({codex: null, antigravity: null})
     property double resetClock: Date.now()
-    readonly property var codexUsage: {
-        const usage = {};
-        const codex = providers.find(provider => provider.id === "codex");
-        for (const metric of codex?.rows ?? []) {
-            if (metric.usage24h)
-                usage[metric.label] = metric.count;
-        }
-        return usage;
-    }
-    readonly property bool hasCodexUsage: codexUsage.num_model_requests !== undefined
-    readonly property string codexCachePercent: codexUsage.input_tokens > 0 && codexUsage.input_cached_tokens !== undefined
-        ? formatPercent(Math.round(codexUsage.input_cached_tokens / codexUsage.input_tokens * 1000) / 10) : "—"
     property bool codexWindowOpen: false
     property bool antigravityWindowOpen: false
     readonly property bool antigravitySignedIn: antigravityWindowOpen && providers.some(provider =>
@@ -113,12 +99,16 @@ PlasmoidItem {
     readonly property var antigravityRetryDelays: [2000, 4000, 8000, 12000]
     property int antigravityRetryIndex: 0
     property bool antigravityStarting: false
-    readonly property string sessionCommand: Backend.command(Qt.resolvedUrl("../code/session_usage.py"), [])
+    readonly property var sessionCommands: ({
+        codex: Backend.command(Qt.resolvedUrl("../code/session_usage.py"), ["codex"]),
+        antigravity: Backend.command(Qt.resolvedUrl("../code/session_usage.py"), [])
+    })
     readonly property date lastUpdate: new Date(visibleProviders.reduce((timestamp, provider) => provider.rows.length > 0 ? Math.max(timestamp, provider.timestamp * 1000) : timestamp, 0))
 
     Plasmoid.title: titleText
     Plasmoid.icon: "view-statistics"
-    Plasmoid.backgroundHints: frostedBackground ? PlasmaCore.Types.StandardBackground : PlasmaCore.Types.NoBackground
+    Plasmoid.backgroundHints: settings.panelBackgroundEffect === 2 && panelOpacity < 1
+        ? PlasmaCore.Types.StandardBackground : PlasmaCore.Types.NoBackground
     preferredRepresentation: Plasmoid.formFactor === PlasmaCore.Types.Planar ? fullRepresentation : compactRepresentation
     toolTipMainText: titleText
     toolTipSubText: tr("Provider balances and reset times", "服务商余额与重置时间")
@@ -128,7 +118,7 @@ PlasmoidItem {
     }
 
     function compactTokens(value) {
-        if (value === undefined)
+        if (value === undefined || value === null)
             return "—";
         if (value >= 1000000000)
             return Number((value / 1000000000).toFixed(1)) + "B";
@@ -190,6 +180,8 @@ PlasmoidItem {
         if (id === "antigravity")
             antigravityStarting = false;
         manualCooldowns = Object.assign({}, manualCooldowns, {[id]: Date.now() + 3000});
+        if (id === "codex" && refreshMinutes(id) < 0)
+            readSessionUsage(id);
         refresh([id], true);
     }
 
@@ -245,7 +237,7 @@ PlasmoidItem {
         });
         globalError = labels[result.configError] || "";
         if (manual && ids.includes("antigravity") && antigravitySignedIn && refreshMinutes("antigravity") < 0)
-            readSessionUsage();
+            readSessionUsage("antigravity");
     }
 
     function markUnavailable(ids) {
@@ -374,12 +366,14 @@ PlasmoidItem {
         settings.providerOrder = JSON.stringify(stored.map(id => visible.has(id) ? visibleIds[index++] : id));
     }
 
-    onCodexWindowOpenChanged: updateWindowProvider("codex", codexWindowOpen)
+    onCodexWindowOpenChanged: {
+        updateWindowProvider("codex", codexWindowOpen);
+        if (!codexWindowOpen)
+            clearSessionUsage("codex");
+    }
     onAntigravitySignedInChanged: {
-        if (!antigravitySignedIn) {
-            sessionUsage = null;
-            sessionReader.disconnectSource(sessionCommand);
-        }
+        if (!antigravitySignedIn)
+            clearSessionUsage("antigravity");
     }
     onAntigravityWindowOpenChanged: {
         antigravityRetryIndex = 0;
@@ -500,23 +494,62 @@ PlasmoidItem {
         id: sessionReader
         engine: "executable"
         onNewData: (source, data) => {
-            if (data["exit code"] === undefined)
+            if (data["exit code"] === undefined || !connectedSources.includes(source))
                 return;
             disconnectSource(source);
-            if (!root.antigravitySignedIn)
+            const id = source === root.sessionCommands.codex ? "codex" : "antigravity";
+            if (id === "codex" ? !root.codexWindowOpen : !root.antigravitySignedIn)
                 return;
+            let usage = null;
             try {
-                root.sessionUsage = Number(data["exit code"]) === 0
-                    ? JSON.parse(data.stdout) : null;
-            } catch (error) {
-                root.sessionUsage = null;
-            }
+                if (Number(data["exit code"]) === 0)
+                    usage = JSON.parse(data.stdout);
+            } catch (error) {}
+            root.sessionUsages = Object.assign({}, root.sessionUsages, {[id]: usage});
         }
     }
 
-    function readSessionUsage() {
-        if (!sessionReader.connectedSources.includes(sessionCommand))
-            sessionReader.connectSource(sessionCommand);
+    function readSessionUsage(id) {
+        const command = sessionCommands[id];
+        if (!sessionReader.connectedSources.includes(command))
+            sessionReader.connectSource(command);
+    }
+
+    function clearSessionUsage(id) {
+        sessionReader.disconnectSource(sessionCommands[id]);
+        sessionUsages = Object.assign({}, sessionUsages, {[id]: null});
+    }
+
+    component SessionPoller: Timer {
+        id: poller
+        required property string providerId
+        required property int seconds
+        interval: Math.max(seconds, root.sessionUsages[providerId] ? 2 : 10) * 1000
+        triggeredOnStart: true
+        repeat: true
+        onRunningChanged: {
+            if (!running)
+                sessionReader.disconnectSource(root.sessionCommands[providerId]);
+        }
+        onTriggered: if (running) root.readSessionUsage(poller.providerId)
+    }
+
+    component CardSurface: Kirigami.ShadowedRectangle {
+        id: surface
+        property bool hasFill: true
+        readonly property bool frosted: hasFill && root.settings.cardBackgroundEffect === 2
+        color: hasFill && !frosted ? Qt.alpha(root.cardTint, root.cardOpacity) : "transparent"
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: surface.border.width
+            radius: Math.max(0, surface.radius - surface.border.width)
+            visible: surface.frosted
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(Qt.lighter(root.cardTint, 1.15), root.cardOpacity) }
+                GradientStop { position: 1; color: Qt.alpha(root.cardTint, root.cardOpacity * 0.85) }
+            }
+        }
     }
 
     compactRepresentation: PlasmaComponents.ToolButton {
@@ -526,19 +559,39 @@ PlasmoidItem {
         onClicked: root.expanded = !root.expanded
     }
 
-    component UsageBadge: PlasmaComponents.ToolButton {
+    component SessionBadge: PlasmaComponents.ToolButton {
         id: badge
-        required property string title
-        required property string detailTitle
+        required property string applicationName
         required property real detailWidth
-        required property var detailRows
-        required property Component summary
-        property string subtitle: ""
+        required property var usage
+        readonly property string title: usage?.title || root.tr("Untitled session", "未命名会话")
+        readonly property string detailTitle: applicationName + root.tr(" session tokens", " 会话 Token")
+        readonly property string contextText: usage ? root.compactTokens(usage.context) + "/"
+            + (usage.capacity ? (usage.estimatedCapacity ? "~" : "") + root.compactTokens(usage.capacity) : "—") : ""
+        readonly property bool hasCapacity: usage !== null && usage.capacity > 0
+        readonly property real contextFraction: hasCapacity ? usage.context / usage.capacity : 0
+        readonly property string contextPercent: hasCapacity
+            ? (usage.estimatedCapacity ? "~" : "") + root.formatPercent(Math.round(contextFraction * 100)) : "—"
+        readonly property string rateText: usage && usage.rate !== null
+            ? (usage.estimatedRate ? "~" : "") + Number(usage.rate.toFixed(1)) + " tok/s" : "— tok/s"
+        readonly property string cacheText: usage && usage.cacheHit !== null
+            ? root.formatPercent(Math.round(usage.cacheHit * 100)) : "—"
+        readonly property var detailRows: usage ? [
+            [root.tr("Context", "上下文"), contextText + " tok"],
+            [root.tr("Output rate", "输出速率"), rateText],
+            [root.tr("Cache hit", "缓存命中"), cacheText],
+            [root.tr("Total tokens", "累计 Token"), root.compactTokens(usage.total)],
+            [root.tr("Uncached input", "未缓存输入"), root.compactTokens(usage.rawInput)],
+            [root.tr("Cache read", "缓存读取"), root.compactTokens(usage.cacheRead)],
+            [root.tr("Cache write", "缓存写入"), root.compactTokens(usage.cacheWrite)],
+            [root.tr("Output", "输出"), root.compactTokens(usage.output)]
+        ] : []
 
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.maximumWidth: implicitWidth
-        text: title
+        visible: usage !== null
+        text: applicationName + " · " + title
         padding: Kirigami.Units.smallSpacing
         hoverEnabled: true
         background: Rectangle {
@@ -550,17 +603,59 @@ PlasmoidItem {
             PlasmaComponents.Label {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: badge.title
+                text: badge.text
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: root.panelForeground
                 font.bold: true
                 font.pointSize: Kirigami.Theme.smallFont.pointSize
             }
-            Loader {
+            RowLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                sourceComponent: badge.summary
+                spacing: Kirigami.Units.smallSpacing
+
+                PlasmaComponents.Label {
+                    text: root.tr("Context", "上下文")
+                    color: root.panelForeground
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                }
+
+                Rectangle {
+                    id: contextTrack
+                    visible: badge.hasCapacity
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                    Layout.preferredHeight: Math.max(4, Kirigami.Units.smallSpacing)
+                    radius: height / 2
+                    color: Qt.alpha(root.panelForeground, 0.16)
+
+                    Rectangle {
+                        width: contextTrack.width * Math.min(1, badge.contextFraction)
+                        height: contextTrack.height
+                        radius: height / 2
+                        color: root.progressColor
+                        Behavior on width {
+                            NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic }
+                        }
+                    }
+                }
+
+                PlasmaComponents.Label {
+                    text: badge.contextPercent
+                    color: root.panelForeground
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                }
+
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: "· " + badge.rateText + " · " + root.tr("Cache ", "缓存 ") + badge.cacheText
+                    color: root.panelForeground
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    elide: Text.ElideRight
+                }
             }
         }
         PlasmaComponents.ToolTip {
@@ -578,8 +673,7 @@ PlasmoidItem {
                 PlasmaComponents.Label {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    visible: text.length > 0
-                    text: badge.subtitle
+                    text: badge.title
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                 }
@@ -620,16 +714,16 @@ PlasmoidItem {
             onTriggered: root.resetClock = Date.now()
         }
 
-        Timer {
+        SessionPoller {
+            providerId: "antigravity"
+            seconds: root.settings.antigravitySessionSeconds
             running: panel.visible && root.antigravitySignedIn && root.refreshMinutes("antigravity") > 0
-            interval: Math.max(root.settings.antigravitySessionSeconds, root.sessionUsage ? 2 : 10) * 1000
-            triggeredOnStart: true
-            repeat: true
-            onRunningChanged: {
-                if (!running)
-                    sessionReader.disconnectSource(root.sessionCommand);
-            }
-            onTriggered: if (running) root.readSessionUsage()
+        }
+
+        SessionPoller {
+            providerId: "codex"
+            seconds: root.settings.codexSessionSeconds
+            running: panel.visible && root.codexWindowOpen && root.refreshMinutes("codex") > 0
         }
 
         ColumnLayout {
@@ -697,6 +791,7 @@ PlasmoidItem {
                 Layout.rightMargin: Kirigami.Units.smallSpacing
                 visible: root.tabsMode && root.orderedProviders.length > 0
                 clip: true
+                spacing: Kirigami.Units.smallSpacing
                 currentIndex: root.orderedProviders.length ? root.selectedProviderIndex : -1
 
                 Repeater {
@@ -866,7 +961,7 @@ PlasmoidItem {
                             id: cardRepeater
                             model: root.visibleProviders
 
-                            delegate: Kirigami.ShadowedRectangle {
+                            delegate: CardSurface {
                                 id: card
                                 required property var modelData
                                 required property int index
@@ -888,7 +983,6 @@ PlasmoidItem {
                                 Layout.rightMargin: Kirigami.Units.smallSpacing
                                 implicitHeight: details.implicitHeight + 2 * Kirigami.Units.smallSpacing + 4
                                 radius: Kirigami.Units.smallSpacing * 2
-                                color: root.cardSurface
                                 border.width: 1
                                 border.color: floating ? systemColors.progressAccent : "#d7dce3"
                                 shadow.size: Kirigami.Units.smallSpacing * 2
@@ -1129,7 +1223,7 @@ PlasmoidItem {
                                     Repeater {
                                         model: card.quotaRows
 
-                                        delegate: Kirigami.ShadowedRectangle {
+                                        delegate: CardSurface {
                                             id: metricItem
                                             required property var modelData
                                             required property int index
@@ -1160,7 +1254,7 @@ PlasmoidItem {
                                             Layout.row: metricsGrid.grouped ? metricsGrid.positions[index].row : hasQuota ? Math.floor(precedingQuotas / metricsGrid.columns)
                                                 : Math.ceil(metricsGrid.quotaCount / metricsGrid.columns) + index - precedingQuotas
                                             implicitHeight: metricDetails.implicitHeight + 2 * padding
-                                            color: metricCard ? root.cardSurface : "transparent"
+                                            hasFill: metricCard
                                             radius: Kirigami.Units.cornerRadius
                                             border.width: metricCard ? 1 : 0
                                             border.color: "#e2e5ea"
@@ -1433,117 +1527,29 @@ PlasmoidItem {
                 Layout.leftMargin: Kirigami.Units.smallSpacing
                 Layout.rightMargin: Kirigami.Units.smallSpacing
                 Layout.bottomMargin: Kirigami.Units.smallSpacing
-                visible: root.hasCodexUsage || root.sessionUsage !== null || root.lastUpdate.getTime() > 0
+                visible: root.sessionUsages.codex !== null || root.sessionUsages.antigravity !== null || root.lastUpdate.getTime() > 0
 
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     spacing: Kirigami.Units.smallSpacing
 
-                    UsageBadge {
-                        visible: root.hasCodexUsage
-                        title: root.tr("Codex · Last 24 hours", "Codex · 近 24 小时")
-                        detailTitle: title
+                    SessionBadge {
+                        applicationName: "Codex"
+                        usage: root.sessionUsages.codex
                         detailWidth: Math.min(panel.width - Kirigami.Units.smallSpacing * 2, Kirigami.Units.gridUnit * 16)
-                        detailRows: [
-                            [root.labels.num_model_requests, Number(root.codexUsage.num_model_requests ?? 0).toLocaleString(Qt.locale(), "f", 0)],
-                            [root.labels.input_tokens, root.compactTokens(root.codexUsage.input_tokens)],
-                            [root.labels.output_tokens, root.compactTokens(root.codexUsage.output_tokens)],
-                            [root.tr("Cache hit", "缓存命中"), root.codexCachePercent]
-                        ]
-                        summary: Component {
-                            PlasmaComponents.Label {
-                                text: root.compactTokens((root.codexUsage.input_tokens ?? 0) + (root.codexUsage.output_tokens ?? 0))
-                                    + " tok · " + root.tr("Cache ", "缓存 ") + root.codexCachePercent
-                                color: root.panelForeground
-                                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                elide: Text.ElideRight
-                            }
-                        }
                     }
 
-                    UsageBadge {
-                        id: sessionBadge
-                        visible: root.sessionUsage !== null
-                        readonly property var usage: root.sessionUsage
-                        title: usage && usage.title ? usage.title : root.tr("Untitled session", "未命名会话")
-                        subtitle: title
-                        detailTitle: root.tr("Antigravity session tokens", "Antigravity 会话 Token")
+                    SessionBadge {
+                        applicationName: "Antigravity"
+                        usage: root.sessionUsages.antigravity
                         detailWidth: Math.min(panel.width - Kirigami.Units.smallSpacing * 2, Kirigami.Units.gridUnit * 16)
-                        readonly property string contextText: usage ? root.compactTokens(usage.context) + "/"
-                            + (usage.capacity ? (usage.estimatedCapacity ? "~" : "") + root.compactTokens(usage.capacity) : "—") : ""
-                        readonly property bool hasCapacity: usage !== null && usage.capacity > 0
-                        readonly property real contextFraction: hasCapacity ? usage.context / usage.capacity : 0
-                        readonly property string contextPercent: hasCapacity
-                            ? (usage.estimatedCapacity ? "~" : "") + root.formatPercent(Math.round(contextFraction * 100)) : "—"
-                        readonly property string rateText: usage && usage.rate !== null ? Number(usage.rate.toFixed(1)) + " tok/s" : "— tok/s"
-                        readonly property string cacheText: usage && usage.cacheHit !== null
-                            ? root.formatPercent(Math.round(usage.cacheHit * 100)) : "—"
-                        detailRows: usage ? [
-                            [root.tr("Context", "上下文"), contextText + " tok"],
-                            [root.tr("Output rate", "输出速率"), rateText],
-                            [root.tr("Cache hit", "缓存命中"), cacheText],
-                            [root.tr("Total tokens", "累计 Token"), root.compactTokens(usage.total)],
-                            [root.tr("Uncached input", "未缓存输入"), root.compactTokens(usage.rawInput)],
-                            [root.tr("Cache read", "缓存读取"), root.compactTokens(usage.cacheRead)],
-                            [root.tr("Cache write", "缓存写入"), root.compactTokens(usage.cacheWrite)],
-                            [root.tr("Output", "输出"), root.compactTokens(usage.output)]
-                        ] : []
-                        summary: Component {
-                            RowLayout {
-                                spacing: Kirigami.Units.smallSpacing
-
-                                PlasmaComponents.Label {
-                                    text: root.tr("Context", "上下文")
-                                    color: root.panelForeground
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                }
-
-                                Rectangle {
-                                    id: contextTrack
-                                    visible: sessionBadge.hasCapacity
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 3
-                                    Layout.preferredHeight: Math.max(4, Kirigami.Units.smallSpacing)
-                                    radius: height / 2
-                                    color: Qt.alpha(root.panelForeground, 0.16)
-
-                                    Rectangle {
-                                        width: contextTrack.width * Math.min(1, sessionBadge.contextFraction)
-                                        height: contextTrack.height
-                                        radius: height / 2
-                                        color: root.progressColor
-                                        Behavior on width {
-                                            NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic }
-                                        }
-                                    }
-                                }
-
-                                PlasmaComponents.Label {
-                                    text: sessionBadge.contextPercent
-                                    color: root.panelForeground
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                }
-
-                                PlasmaComponents.Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    text: "· " + sessionBadge.rateText + " · " + root.tr("Cache ", "缓存 ") + sessionBadge.cacheText
-                                    color: root.panelForeground
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
                     }
                 }
 
                 PlasmaComponents.Label {
                     id: updatedLabel
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: implicitWidth
-                    Layout.alignment: Qt.AlignBottom
+                    Layout.alignment: Qt.AlignRight | Qt.AlignBottom
                     horizontalAlignment: Text.AlignRight
                     visible: root.lastUpdate.getTime() > 0
                     text: root.tr("Last updated ", "最近更新 ") + Qt.formatTime(root.lastUpdate, "HH:mm:ss")

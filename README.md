@@ -29,7 +29,7 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 面板可见、应用窗口已打开且开启对应账户的自动刷新时，小部件只读查询本机数据。已有统计时默认每两秒更新，可在「账户刷新」分别调为 2–60 秒。无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。关闭该应用的最后一个窗口会隐藏其会话栏。
 
-Codex 使用最近更新的未归档主会话。单纯在客户端切换到历史聊天时，统计可能继续显示最近活跃的会话。Codex 的速率带 `~`，按最近一次有首 Token 耗时的单请求轮次估算。Antigravity 按有有效耗时的请求计算速率，上下文容量带 `~` 时使用模型参考容量。参考 [GravityBox 的会话 HUD 指标说明](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD_ARCHITECTURE.md)。
+Codex 使用最近更新的未归档主会话，优先显示客户端里的会话名称。单纯在客户端切换到历史聊天时，统计可能继续显示最近活跃的会话。Codex 的速率带 `~`，按最近一次有首 Token 耗时的单请求轮次估算。Antigravity 按有有效耗时的请求计算速率，上下文容量带 `~` 时使用模型参考容量。参考 [GravityBox 的会话 HUD 指标说明](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD_ARCHITECTURE.md)。
 
 ## 安装
 
@@ -56,6 +56,8 @@ Codex 使用最近更新的未归档主会话。单纯在客户端切换到历�
 `0.3.46` 已用 MineColor 主题在 KWin 虚拟显示器验证壁纸模糊、透明圆角和移动后重新采样，也验证了软件渲染显示主题素材，以及面板和卡片可独立切换。
 
 `0.3.47` 将当前的外观、额度布局和内置服务商顺序设为默认预设，已用全新 Plasma 实例核对默认值。API 账户配置和自定义排序保存在各自的本地配置中。
+
+`0.3.48` 验证了会话栏可显示本机 Codex 客户端的完整会话名称。定向测试覆盖空名称和旧版数据库的回退。
 
 依赖 KDE Plasma 6（含 Plasma5Support 的 `executable` 数据引擎）和 Python 3。Codex 需要可运行的 `codex` 命令，或 CachyOS 上 ChatGPT 桌面应用随附的 `/usr/lib/chatgpt/resources/codex`。
 

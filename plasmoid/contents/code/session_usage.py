@@ -218,14 +218,17 @@ def codex_rollout_usage(stream):
 
 def codex_session(home):
     with open_readonly(home / "state_5.sqlite") as database:
+        columns = {column[1] for column in database.execute("PRAGMA table_info(threads)")}
+        name_column = "name" if "name" in columns else "NULL"
+        order = "updated_at DESC, updated_at_ms DESC" if "updated_at_ms" in columns else "updated_at DESC"
         candidate = database.execute(
-            "SELECT rollout_path, title FROM threads WHERE archived = 0 AND agent_role IS NULL "
+            f"SELECT rollout_path, title, {name_column} FROM threads WHERE archived = 0 AND agent_role IS NULL "
             """AND source NOT LIKE '%"subagent"%' """
-            "ORDER BY updated_at DESC, updated_at_ms DESC LIMIT 1"
+            f"ORDER BY {order} LIMIT 1"
         ).fetchone()
     if candidate is None:
         return None
-    path, title = candidate
+    path, title, name = candidate
     with Path(path).open("rb") as stream:
         offset = max(0, stream.seek(0, os.SEEK_END) - 4 * 1024 * 1024)
         stream.seek(max(0, offset - 1))
@@ -236,7 +239,7 @@ def codex_session(home):
             stream.seek(0)
             result = codex_rollout_usage(stream)
     if result is not None:
-        result["title"] = title.strip()
+        result["title"] = (name or "").strip() or title.strip()
     return result
 
 

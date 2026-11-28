@@ -1530,16 +1530,24 @@ PlasmoidItem {
                 }
             }
 
-            RowLayout {
+            Item {
+                id: footer
                 Layout.fillWidth: true
                 Layout.leftMargin: Kirigami.Units.smallSpacing
                 Layout.rightMargin: Kirigami.Units.smallSpacing
                 Layout.bottomMargin: Kirigami.Units.smallSpacing
-                visible: root.sessionUsages.codex !== null || root.sessionUsages.antigravity !== null || root.lastUpdate.getTime() > 0
+                readonly property bool hasSession: root.sessionUsages.codex !== null || root.sessionUsages.antigravity !== null
+                visible: hasSession || root.lastUpdate.getTime() > 0
+                implicitHeight: Math.max(hasSession ? sessionBadges.implicitHeight : 0,
+                    updatedLabel.visible ? updatedLabel.implicitHeight : 0)
 
                 ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
+                    id: sessionBadges
+                    anchors.left: parent.left
+                    anchors.right: updatedLabel.visible ? updatedLabel.left : parent.right
+                    anchors.rightMargin: updatedLabel.visible ? Kirigami.Units.smallSpacing : 0
+                    anchors.bottom: parent.bottom
+                    visible: footer.hasSession
                     spacing: Kirigami.Units.smallSpacing
 
                     SessionBadge {
@@ -1557,8 +1565,11 @@ PlasmoidItem {
 
                 PlasmaComponents.Label {
                     id: updatedLabel
-                    Layout.alignment: Qt.AlignRight | Qt.AlignBottom
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    width: Math.min(implicitWidth, parent.width)
                     horizontalAlignment: Text.AlignRight
+                    elide: Text.ElideLeft
                     visible: root.lastUpdate.getTime() > 0
                     text: root.tr("Last updated ", "最近更新 ") + Qt.formatTime(root.lastUpdate, "HH:mm:ss")
                     color: root.panelForeground

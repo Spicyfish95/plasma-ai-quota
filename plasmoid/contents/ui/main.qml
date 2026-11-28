@@ -186,7 +186,7 @@ PlasmoidItem {
     }
 
     function metricKey(provider, metric, index) {
-        return JSON.stringify([provider.id, metric.bucket || "", metric.label, index]);
+        return JSON.stringify([provider.id, metric.quotaGroup || metric.bucket || "", metric.label, index]);
     }
 
     function gaugeValue(metric) {
@@ -204,11 +204,29 @@ PlasmoidItem {
                 continue;
             const time = Qt.formatDateTime(new Date(metric.reset * 1000), "MM-dd HH:mm");
             const titles = groups.get(time) || [];
-            titles.push(rowLabel(metric));
+            titles.push(metric.quotaGroup && metric.quotaGroup !== metric.label
+                ? metric.quotaGroup + " · " + rowLabel(metric) : rowLabel(metric));
             groups.set(time, titles);
         }
         return Array.from(groups, ([time, titles]) => (groups.size > 1 ? titles.join(" / ") + " · " : "")
             + tr("Resets ", "重置于 ") + time);
+    }
+
+    function metricGroups(rows) {
+        const groups = [];
+        const named = new Map();
+        rows.forEach((metric, index) => {
+            const name = metric.quotaGroup || "";
+            if (name && named.has(name)) {
+                named.get(name).indexes.push(index);
+            } else {
+                const group = {name: name, indexes: [index]};
+                if (name)
+                    named.set(name, group);
+                groups.push(group);
+            }
+        });
+        return groups;
     }
 
     function rowValue(metric) {
@@ -397,6 +415,31 @@ PlasmoidItem {
                     property point pressOffset: Qt.point(0, 0)
                     property point pointerInGrid: Qt.point(0, 0)
                     property bool settling: false
+                    readonly property var cardSlots: {
+                        const slots = [];
+                        let row = 0;
+                        let column = 0;
+                        for (const provider of root.orderedProviders) {
+                            if (provider.rows.some(metric => metric.quotaGroup)) {
+                                if (column > 0)
+                                    row++;
+                                slots.push({row: row++, column: 0, span: columns});
+                                column = 0;
+                            } else {
+                                slots.push({row: row, column: column++, span: 1});
+                                if (column === columns) {
+                                    column = 0;
+                                    row++;
+                                }
+                            }
+                        }
+                        for (let index = 0; index < slots.length; index++) {
+                            const slot = slots[index];
+                            if (slot.column === 0 && (index === slots.length - 1 || slots[index + 1].row !== slot.row))
+                                slot.span = columns;
+                        }
+                        return slots;
+                    }
                     readonly property var previewOrder: {
                         const ids = root.orderedProviders.map(provider => provider.id);
                         const from = ids.indexOf(draggingId);
@@ -465,12 +508,16 @@ PlasmoidItem {
                         delegate: Rectangle {
                             id: card
                             required property var modelData
+                            required property int index
                             readonly property var provider: modelData
                             readonly property bool floating: cards.draggingId === provider.id
                             readonly property int previewIndex: cards.previewOrder.indexOf(provider.id)
                             readonly property Item previewSlot: previewIndex >= 0 && previewIndex < cardRepeater.count
                                 ? cardRepeater.itemAt(previewIndex) : null
                             Layout.fillWidth: true
+                            Layout.row: cards.cardSlots[index]?.row ?? 0
+                            Layout.column: cards.cardSlots[index]?.column ?? 0
+                            Layout.columnSpan: cards.cardSlots[index]?.span ?? 1
                             Layout.fillHeight: root.horizontalCards
                             Layout.minimumWidth: 0
                             Layout.preferredWidth: cards.minimumCardWidth
@@ -588,7 +635,41 @@ PlasmoidItem {
                                     readonly property int quotaCount: card.provider.rows.filter(metric => metric.remaining !== null).length
                                     readonly property bool accountQuota: card.provider.id === "codex" || card.provider.id === "antigravity"
                                     readonly property bool circularStyle: root.settings.quotaStyle === 1 || root.settings.quotaStyle === 2
-                                    columns: accountQuota && !circularStyle ? Math.max(1, quotaCount) : 1
+                                    readonly property var groups: root.metricGroups(card.provider.rows)
+                                    readonly property bool grouped: groups.some(group => group.name.length > 0)
+                                    readonly property var positions: {
+                                        const positions = [];
+                                        let row = 0;
+                                        groups.forEach(group => {
+                                            if (group.name)
+                                                row++;
+                                            group.indexes.forEach((index, column) => {
+                                                positions[index] = {row: row, column: column, span: group.name ? 1 : columns};
+                                            });
+                                            row++;
+                                        });
+                                        return positions;
+                                    }
+                                    columns: grouped ? Math.max(1, ...groups.map(group => group.indexes.length))
+                                        : accountQuota && !circularStyle ? Math.max(1, quotaCount) : 1
+
+                                Repeater {
+                                    model: metricsGrid.grouped ? metricsGrid.groups : []
+
+                                    PlasmaComponents.Label {
+                                        required property var modelData
+                                        visible: !!modelData.name
+                                        Layout.row: metricsGrid.positions[modelData.indexes[0]].row - (visible ? 1 : 0)
+                                        Layout.column: 0
+                                        Layout.columnSpan: metricsGrid.columns
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: modelData.name
+                                        textFormat: Text.PlainText
+                                        font.bold: true
+                                        wrapMode: Text.Wrap
+                                    }
+                                }
 
                                 Repeater {
                                     model: card.provider.rows
@@ -609,9 +690,10 @@ PlasmoidItem {
                                         property bool ready: false
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
-                                        Layout.columnSpan: hasQuota ? 1 : metricsGrid.columns
-                                        Layout.column: hasQuota ? precedingQuotas % metricsGrid.columns : 0
-                                        Layout.row: hasQuota ? Math.floor(precedingQuotas / metricsGrid.columns)
+                                        Layout.alignment: Qt.AlignBottom
+                                        Layout.columnSpan: metricsGrid.grouped ? metricsGrid.positions[index].span : hasQuota ? 1 : metricsGrid.columns
+                                        Layout.column: metricsGrid.grouped ? metricsGrid.positions[index].column : hasQuota ? precedingQuotas % metricsGrid.columns : 0
+                                        Layout.row: metricsGrid.grouped ? metricsGrid.positions[index].row : hasQuota ? Math.floor(precedingQuotas / metricsGrid.columns)
                                             : Math.ceil(metricsGrid.quotaCount / metricsGrid.columns) + index - precedingQuotas
                                         spacing: 2
 
@@ -630,7 +712,7 @@ PlasmoidItem {
                                         PlasmaComponents.Label {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
-                                            visible: !metricItem.hasBalance
+                                            visible: !metricItem.hasBalance && metricItem.metric.quotaGroup !== metricItem.metric.label
                                             text: root.rowLabel(metricItem.metric)
                                             textFormat: Text.PlainText
                                             wrapMode: Text.Wrap

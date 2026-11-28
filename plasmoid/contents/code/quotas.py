@@ -318,10 +318,11 @@ def antigravity_rows(payload):
                     continue
                 label = text(get(bucket, "displayName") or get(bucket, "name") or
                              get(bucket, "bucketId") or get(bucket, "id"))
-                if name and label and name != label:
-                    label = f"{name} · {label}"
-                rows.append(row(label or name or "Antigravity", remaining=percent(fraction * 100),
-                                reset=get(bucket, "resetTime")))
+                metric = row(label or name or "Antigravity", remaining=percent(fraction * 100),
+                             reset=get(bucket, "resetTime"))
+                if name:
+                    metric["quotaGroup"] = name
+                rows.append(metric)
     if rows:
         return rows
     models = get(payload, "userStatus", "cascadeModelConfigData", "clientModelConfigs")

@@ -12,7 +12,10 @@ ColumnLayout {
 
     property string cfg_apiRevision
     property string cfg_apiRefreshRules: "{}"
+    property string cfg_apiDisplayRules: "{}"
     readonly property var refreshRules: Backend.refreshRules(cfg_apiRefreshRules)
+    readonly property var displayRules: Backend.refreshRules(cfg_apiDisplayRules)
+    readonly property bool selectedHidden: !!selected && displayRules[selected.id] === false
     property var entries: []
     property var selected: null
     property string pending: ""
@@ -72,6 +75,8 @@ ColumnLayout {
     }
 
     function submit(action) {
+        if (action === "detect" && selectedHidden)
+            return;
         let mapping = [];
         if (custom) {
             if (!customAddress.trim()) {
@@ -121,6 +126,7 @@ ColumnLayout {
             type: kinds[type.currentIndex],
             url: custom ? customAddress.trim() : "",
             enabled: providerEnabled.checked,
+            offline: selectedHidden,
             metrics: draftMetrics,
             newKey: apiKey.text.trim(),
             clearKey: clearKey.checked
@@ -288,8 +294,21 @@ ColumnLayout {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                         }
+                        Controls.CheckBox {
+                            text: page.tr("Show data", "显示数据")
+                            Accessible.name: (cell.entry?.name || "") + " " + text
+                            checked: page.displayRules[cell.entry?.id] !== false
+                            onToggled: {
+                                const rules = Object.assign({}, page.displayRules);
+                                if (checked)
+                                    delete rules[cell.entry.id];
+                                else
+                                    rules[cell.entry.id] = false;
+                                page.cfg_apiDisplayRules = JSON.stringify(rules);
+                            }
+                        }
                         RefreshSettings {
-                            enabled: cell.entry?.enabled !== false
+                            enabled: cell.entry?.enabled !== false && page.displayRules[cell.entry?.id] !== false
                             label: page.tr("Auto", "自动")
                             Accessible.name: (cell.entry?.name || "") + " " + label
                             minutes: Backend.refreshMinutes(page.refreshRules[cell.entry?.id])
@@ -515,6 +534,7 @@ ColumnLayout {
                     Controls.Button {
                         text: page.tr("Check endpoint", "检测接口")
                         icon.name: "network-connect"
+                        enabled: !page.selectedHidden
                         onClicked: page.submit("detect")
                     }
                     Controls.Button {

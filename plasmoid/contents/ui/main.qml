@@ -59,7 +59,8 @@ PlasmoidItem {
                 byId.delete(id);
             }
         }
-        return sorted.concat(Array.from(byId.values()));
+        return sorted.concat(Array.from(byId.values())).filter(provider =>
+            !provider.id.startsWith("api:") || providerIsOpen(provider.id));
     }
     readonly property string orderedProviderIdsKey: JSON.stringify(orderedProviders.map(provider => provider.id))
     readonly property var orderedProviderIds: JSON.parse(orderedProviderIdsKey)
@@ -89,6 +90,7 @@ PlasmoidItem {
     readonly property color dangerColor: ProgressColor.normalize(settings.customWarningColor) || systemColors.warningAccent
     readonly property string measureLabel: showUsed ? tr("Used", "已用") : tr("Remaining", "剩余")
     readonly property var apiRefreshRules: Backend.refreshRules(settings.apiRefreshRules)
+    readonly property var apiDisplayRules: Backend.refreshRules(settings.apiDisplayRules)
     readonly property var automaticProviders: providers.filter(provider => refreshMinutes(provider.id) > 0
         && !["inactive", "unauthorized", "codex_login", "codex_missing", "config_invalid", "https_required", "key_missing"].includes(provider.error))
     property bool needsProviderList: true
@@ -141,7 +143,27 @@ PlasmoidItem {
     }
 
     function providerIsOpen(id) {
-        return id === "codex" ? codexWindowOpen : id === "antigravity" ? antigravityWindowOpen : true;
+        return id === "codex" ? codexWindowOpen : id === "antigravity" ? antigravityWindowOpen
+            : apiDisplayRules[id.slice(4)] !== false;
+    }
+
+    function applyApiDisplayRules() {
+        const hidden = providers.filter(provider => provider.id.startsWith("api:") && !providerIsOpen(provider.id));
+        const requests = Object.assign({}, lastRequests);
+        const cooldowns = Object.assign({}, manualCooldowns);
+        if (apiQuota.active && apiQuota.ids.some(id => !providerIsOpen(id))) {
+            apiQuota.cancel();
+            for (const id of apiQuota.ids)
+                delete requests[id];
+        }
+        for (const {id} of hidden) {
+            delete requests[id];
+            delete cooldowns[id];
+        }
+        lastRequests = requests;
+        manualCooldowns = cooldowns;
+        providers = providers.map(provider => provider.id.startsWith("api:") && !providerIsOpen(provider.id)
+            ? {id: provider.id, name: provider.name, rows: [], timestamp: 0} : provider);
     }
 
     function refreshMinutes(id) {
@@ -209,7 +231,7 @@ PlasmoidItem {
 
     function requestManualRefresh(id) {
         const request = quotaRequest(id);
-        if (request.active || manualCooldowns[id] || !providerIsOpen(id))
+        if (!providerIsOpen(id) || request.active || manualCooldowns[id])
             return;
         if (id === "antigravity")
             antigravityStarting = false;
@@ -433,6 +455,7 @@ PlasmoidItem {
     Connections {
         target: root
         function onNextRefreshChanged() { root.scheduleRefresh(); }
+        function onApiDisplayRulesChanged() { root.applyApiDisplayRules(); }
     }
     Component.onCompleted: scheduleRefresh()
 

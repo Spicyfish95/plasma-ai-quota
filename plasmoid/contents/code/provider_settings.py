@@ -57,7 +57,7 @@ def discovered_metrics(payload):
     return metrics[:30]
 
 
-def resolve_address(path, change):
+def resolve_address(path, change, *, discover=True):
     if change.get('type') != 'custom':
         return change, None
     address = change['url'].strip()
@@ -73,6 +73,8 @@ def resolve_address(path, change):
     preset = PRESET_HOSTS.get(parsed.hostname) if parsed.port in (None, 443) else None
     if preset:
         return dict(change, type=preset, url=PRESETS[preset], metrics=[]), None
+    if not discover:
+        return change, None
 
     saved = next((entry for entry in load_providers(path) if entry['id'] == change.get('id')), None)
     key = provider_key(draft_entry(change, saved), path.parent)
@@ -212,11 +214,13 @@ def respond(path, action, change):
                 raise QuotaError('config_invalid')
             return {'key': provider_key(entry, path.parent), 'id': entry['id']}
         if action == 'detect':
+            if change.get('offline'):
+                raise QuotaError('config_invalid')
             return detect(path, change)
         if action == 'list':
             entries = load_providers(path)
         elif action == 'save':
-            change, _ = resolve_address(path, change)
+            change, _ = resolve_address(path, change, discover=not change.get('offline'))
             entries = edit(path, action, change)
         elif action == 'remove':
             entries = edit(path, action, change)

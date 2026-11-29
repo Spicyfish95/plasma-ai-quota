@@ -510,12 +510,18 @@ PlasmoidItem {
 
     Plasma5Support.DataSource {
         id: appLauncher
+        readonly property string codexCommand: Backend.command(Qt.resolvedUrl("../code/launch_codex.py"), [])
+        readonly property bool waitingForCodex: connectedSources.includes(codexCommand)
+        property string codexLaunchError: ""
         engine: "executable"
         onNewData: (source, data) => {
             if (data["exit code"] === undefined)
                 return;
             disconnectSource(source);
-            if (Number(data["exit code"]) !== 0)
+            if (source === codexCommand && Number(data["exit code"]) === 75)
+                codexLaunchError = root.tr("Codex is still running in the background. Quit it from the system tray and try again.",
+                    "Codex 仍在后台运行。请从系统托盘退出后重试。");
+            else if (Number(data["exit code"]) !== 0)
                 root.globalError = root.tr("Could not open the desktop app", "无法打开桌面应用");
         }
     }
@@ -801,16 +807,21 @@ PlasmoidItem {
                 PlasmaComponents.BusyIndicator {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                     Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                    running: root.refreshing
+                    running: root.refreshing || appLauncher.waitingForCodex
                     visible: running
                 }
                 PlasmaComponents.ToolButton {
                     icon.name: "chatgpt"
                     text: root.tr("Open Codex", "打开 Codex")
                     display: PlasmaComponents.ToolButton.IconOnly
-                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application chatgpt")
+                    enabled: !appLauncher.waitingForCodex
+                    onClicked: {
+                        appLauncher.codexLaunchError = "";
+                        appLauncher.connectSource(root.codexWindowOpen
+                            ? "/usr/bin/kstart --application chatgpt" : appLauncher.codexCommand);
+                    }
                     QuotaToolTip {
-                        text: parent.text
+                        text: appLauncher.codexLaunchError || parent.text
                         visible: parent.hovered
                     }
                 }

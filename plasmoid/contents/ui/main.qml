@@ -808,7 +808,7 @@ PlasmoidItem {
                     icon.name: "chatgpt"
                     text: root.tr("Open Codex", "打开 Codex")
                     display: PlasmaComponents.ToolButton.IconOnly
-                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application chatgpt --url codex://launch")
+                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application chatgpt")
                     QuotaToolTip {
                         text: parent.text
                         visible: parent.hovered

@@ -74,6 +74,8 @@ PlasmoidItem {
     readonly property real panelOpacity: settings.panelBackgroundEffect === 0 ? 1 : settings.panelBackgroundOpacity / 100
     readonly property bool panelFrosted: settings.panelBackgroundEffect === 2
     readonly property bool cardFrosted: settings.cardBackgroundEffect === 2
+    readonly property Item wallpaper: Plasmoid.formFactor === PlasmaCore.Types.Planar
+        ? Plasmoid.containment?.wallpaperGraphicsObject ?? null : null
     readonly property color panelForeground: panelFrosted ? Kirigami.Theme.textColor
         : Kirigami.ColorUtils.brightnessForColor(panelTint) === Kirigami.ColorUtils.Dark ? "white" : panelInk
     readonly property color cardTint: ProgressColor.normalize(settings.cardBackgroundColor) || "#ffffff"
@@ -611,7 +613,11 @@ PlasmoidItem {
         Loader {
             anchors.fill: parent
             active: visible && surface.frosted && root.cardOpacity > 0
-            sourceComponent: GlassSurface { opacity: root.cardOpacity }
+            sourceComponent: GlassSurface {
+                strength: root.cardOpacity
+                wallpaper: root.settings.panelBackgroundEffect === 1 ? root.wallpaper : null
+                backdropOpacity: 1 - root.panelOpacity
+            }
         }
     }
 
@@ -768,7 +774,6 @@ PlasmoidItem {
 
     fullRepresentation: Rectangle {
         id: panel
-        readonly property bool nativePopup: Window.window instanceof PlasmaCore.AppletPopup
         Layout.minimumWidth: Kirigami.Units.gridUnit * 12
         Layout.minimumHeight: Kirigami.Units.gridUnit * 9
         Layout.preferredWidth: Kirigami.Units.gridUnit * (root.horizontalCards ? 33 : 19)
@@ -778,9 +783,11 @@ PlasmoidItem {
 
         Loader {
             anchors.fill: parent
-            // Plasma draws the frame and requests KWin blur for its own popup window.
-            active: visible && root.panelFrosted && root.panelOpacity > 0 && !panel.nativePopup
-            sourceComponent: GlassSurface { opacity: root.panelOpacity }
+            active: visible && root.panelFrosted && root.panelOpacity > 0
+            sourceComponent: GlassSurface {
+                strength: root.panelOpacity
+                wallpaper: root.wallpaper
+            }
         }
 
         Timer {

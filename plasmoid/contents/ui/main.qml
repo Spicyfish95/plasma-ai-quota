@@ -74,7 +74,9 @@ PlasmoidItem {
     readonly property real panelOpacity: settings.panelBackgroundEffect === 0 ? 1 : settings.panelBackgroundOpacity / 100
     readonly property bool panelFrosted: settings.panelBackgroundEffect === 2
     readonly property bool cardFrosted: settings.cardBackgroundEffect === 2
-    readonly property Item wallpaper: Plasmoid.formFactor === PlasmaCore.Types.Planar
+    // Video playback should not have a second render pass for the widget.
+    readonly property bool videoWallpaper: Plasmoid.containment?.wallpaperPlugin === "luisbocanegra.smart.video.wallpaper.reborn"
+    readonly property Item wallpaper: Plasmoid.formFactor === PlasmaCore.Types.Planar && !videoWallpaper
         ? Plasmoid.containment?.wallpaperGraphicsObject ?? null : null
     readonly property color panelForeground: panelFrosted ? Kirigami.Theme.textColor
         : Kirigami.ColorUtils.brightnessForColor(panelTint) === Kirigami.ColorUtils.Dark ? "white" : panelInk

@@ -87,6 +87,25 @@ class CodexSessionTest(unittest.TestCase):
         selected = self.poll(fallback)
         self.assertEqual((selected["usage"]["title"], selected["usage"]["output"]), ("recent", 4))
 
+    def test_switch_active_title(self):
+        other = self.home / "recent.jsonl"
+        other.write_bytes(tokens(4, 4))
+        self.add_thread(other, 2)
+        latest = self.poll()
+        self.assertEqual((latest["usage"]["title"], latest["usage"]["output"]), ("recent", 4))
+        switched = sessions.codex_session(
+            self.home, latest["revision"], json.loads(latest["cursor"]), active_title="history",
+        )
+        self.assertEqual((switched["usage"]["title"], switched["usage"]["output"]), ("history", 20))
+        same = sessions.codex_session(
+            self.home, switched["revision"], json.loads(switched["cursor"]), active_title="history",
+        )
+        self.assertEqual(same, {"unchanged": True})
+        back = sessions.codex_session(
+            self.home, switched["revision"], json.loads(switched["cursor"]), active_title="recent",
+        )
+        self.assertEqual((back["usage"]["title"], back["usage"]["output"]), ("recent", 4))
+
 
 if __name__ == "__main__":
     unittest.main()

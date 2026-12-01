@@ -3,10 +3,14 @@ from hashlib import blake2s
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 from stat import S_ISREG
 import time
+import urllib.error
 from uuid import UUID
+
+import antigravity_i18n
 
 
 def varint(data, offset):
@@ -212,12 +216,59 @@ def antigravity_candidates(directory, rows):
         yield directory / "conversations" / f"{conversation}.db", (title or "").strip()
 
 
-def latest_session(directory, known_revision=None):
+def active_antigravity_id():
+    try:
+        port = antigravity_i18n.find_cdp_port()
+        if port is None:
+            return None
+        for target in antigravity_i18n.list_targets(port, timeout=0.5):
+            if not antigravity_i18n.is_target_page(target):
+                continue
+            match = re.search(r"/c/([0-9a-f-]{36})", str(target.get("url") or ""), re.IGNORECASE)
+            if match:
+                return match.group(1)
+    except (OSError, ValueError, urllib.error.URLError):
+        pass
+    return None
+
+
+def active_codex_title():
+    try:
+        port = antigravity_i18n.find_codex_cdp_port()
+        if port is None:
+            return None
+        for target in antigravity_i18n.list_targets(port, timeout=0.5):
+            if not antigravity_i18n.is_codex_target_page(target):
+                continue
+            title = str(target.get("title") or "").strip()
+            if title:
+                return title
+    except (OSError, ValueError, urllib.error.URLError):
+        pass
+    return None
+
+
+def latest_session(directory, known_revision=None, active_id=None):
+    active_uuid = None
+    if active_id:
+        try:
+            active_uuid = str(UUID(active_id))
+        except (TypeError, ValueError):
+            active_uuid = None
     with open_readonly(directory / "conversation_summaries.db") as database:
-        candidates = database.execute(
-            "SELECT conversation_id, title FROM conversation_summaries WHERE parent_conversation_id = '' "
-            "AND killed = 0 AND step_count > 0 ORDER BY not_fully_idle DESC, last_modified_time DESC LIMIT 20"
-        ).fetchall()
+        if active_uuid:
+            candidates = database.execute(
+                "SELECT conversation_id, title FROM conversation_summaries "
+                "WHERE conversation_id = ? OR (parent_conversation_id = '' AND killed = 0 AND step_count > 0) "
+                "ORDER BY CASE WHEN conversation_id = ? THEN 0 ELSE 1 END, "
+                "not_fully_idle DESC, last_modified_time DESC LIMIT 20",
+                (active_uuid, active_uuid),
+            ).fetchall()
+        else:
+            candidates = database.execute(
+                "SELECT conversation_id, title FROM conversation_summaries WHERE parent_conversation_id = '' "
+                "AND killed = 0 AND step_count > 0 ORDER BY not_fully_idle DESC, last_modified_time DESC LIMIT 20"
+            ).fetchall()
     return pick_session(
         antigravity_candidates(directory, candidates),
         read_antigravity_usage, known_revision, sqlite=True,
@@ -329,15 +380,21 @@ def read_codex_usage(path, cursor=None):
         return result
 
 
-def codex_session(home, known_revision=None, cursor=None):
+def codex_session(home, known_revision=None, cursor=None, active_title=None):
     with open_readonly(home / "state_5.sqlite") as database:
         columns = {column[1] for column in database.execute("PRAGMA table_info(threads)")}
         name_column = "name" if "name" in columns else "NULL"
         order = "updated_at DESC, updated_at_ms DESC" if "updated_at_ms" in columns else "updated_at DESC"
+        params = ()
+        if active_title:
+            match_expr = "(name = ? OR title = ?)" if "name" in columns else "title = ?"
+            params = (active_title, active_title) if "name" in columns else (active_title,)
+            order = f"CASE WHEN {match_expr} THEN 0 ELSE 1 END, {order}"
         candidates = database.execute(
             f"SELECT rollout_path, title, {name_column} FROM threads WHERE archived = 0 AND agent_role IS NULL "
             """AND source NOT LIKE '%"subagent"%' """
-            f"ORDER BY {order} LIMIT 20"
+            f"ORDER BY {order} LIMIT 20",
+            params,
         ).fetchall()
     next_cursor = {}
 
@@ -363,13 +420,21 @@ if __name__ == "__main__":
     parser.add_argument("provider", nargs="?", choices=("codex", "antigravity"), default="antigravity")
     parser.add_argument("--poll", help=argparse.SUPPRESS)
     parser.add_argument("--cursor", help=argparse.SUPPRESS)
+    parser.add_argument("--title", help=argparse.SUPPRESS)
     parser.add_argument("--request-id", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     try:
-        result = (codex_session(Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser(),
-                                args.poll, json.loads(args.cursor) if args.cursor else None)
-                  if args.provider == "codex" else latest_session(Path.home() / ".gemini" / "antigravity", args.poll))
+        if args.provider == "codex":
+            title = active_codex_title() or (args.title or "").strip() or None
+            result = codex_session(
+                Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser(),
+                args.poll, json.loads(args.cursor) if args.cursor else None, active_title=title,
+            )
+        else:
+            result = latest_session(
+                Path.home() / ".gemini" / "antigravity", args.poll, active_id=active_antigravity_id(),
+            )
     except (OSError, ValueError, sqlite3.Error):
         result = None
     print(json.dumps(result, allow_nan=False))

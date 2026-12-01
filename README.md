@@ -95,11 +95,13 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 `0.3.100` 清理此前 Codex 路由探测残留的无效代码：移除 `session_usage.py` 中未使用的 Codex `threads.id` 查询与透传、`antigravity_hud.js` 中无效的 `hashchange` 监听以及 `antigravity_i18n.py` 中旧版悬浮按钮清理语句。已通过全部 Codex 单元测试、`node --check` 与 `py_compile` 检查。
 
+`0.3.101` 修复在 Codex 和 Antigravity 中切换历史会话时会话统计与工具栏 HUD 不更新的问题：`session_usage.py` 通过本地 CDP `/json/list`（仅单次轻量 HTTP 请求，无需建立 WebSocket）读取当前浏览会话——Antigravity 直接提取 URL 中的 `/c/<uuid>`，Codex 读取当前页面标题（并支持由 Plasma 窗口标题 `--title` 兜底）优先匹配对应会话；`main.qml` 监听 KWin 窗口标题变化，切换会话时立即重置轮询退避并触发刷新。已通过新增切换会话单元测试、`qmllint`、`py_compile` 以及本机运行中的 Codex 与 Antigravity 实测验证。
+
 小部件在左下角以相同的格式显示 Codex 和 Antigravity 的会话标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。Token 数使用 K、M、B 缩写，缺少数据的指标显示 `—`。
 
 应用窗口已打开且开启对应账户的自动刷新时，面板左下角会话栏可见或已启用对应客户端的工具栏会话信息，小部件才会定期只读查询本机数据。已有统计时默认每两秒检查一次，可在「账户刷新」分别调为 2–60 秒。会话记录无变化时会自动延长轮询间隔，无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。
 
-Codex 使用最近更新的未归档主会话，优先显示客户端里的会话名称。单纯在客户端切换到历史聊天时，统计可能继续显示最近活跃的会话。Codex 按最近一次有计时的已完成轮次估算平均输出速率，计入该轮多次模型请求的输出 Token 和工具耗时。有首 Token 计时时会扣除初始等待。速率前的 `~` 表示估算。Antigravity 按有有效耗时的请求计算速率，上下文容量带 `~` 时使用模型参考容量。参考 [GravityBox 的会话 HUD 指标说明](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD_ARCHITECTURE.md)。
+Codex 优先匹配当前打开的会话标题（未匹配时回退到最近更新的未归档主会话），Antigravity 优先匹配当前浏览的会话 UUID，切换历史聊天时会即时更新会话栏与工具栏统计。Codex 按最近一次有计时的已完成轮次估算平均输出速率，计入该轮多次模型请求的输出 Token 和工具耗时。有首 Token 计时时会扣除初始等待。速率前的 `~` 表示估算。Antigravity 按有有效耗时的请求计算速率，上下文容量带 `~` 时使用模型参考容量。参考 [GravityBox 的会话 HUD 指标说明](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD_ARCHITECTURE.md)。
 
 ## 安装
 

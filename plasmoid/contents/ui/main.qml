@@ -117,6 +117,8 @@ PlasmoidItem {
     property double resetClock: Date.now()
     property bool codexWindowOpen: false
     property bool antigravityWindowOpen: false
+    property string codexWindowTitle: ""
+    property string antigravityWindowTitle: ""
     readonly property bool antigravitySignedIn: antigravityWindowOpen && providers.some(provider =>
         provider.id === "antigravity" && provider.timestamp > 0 && (!provider.error || provider.error === "no_quota"))
     readonly property var antigravityRetryDelays: [2000, 4000, 8000, 12000]
@@ -436,9 +438,25 @@ PlasmoidItem {
         }
         updateWindowProvider("codex", codexWindowOpen);
     }
+    onCodexWindowTitleChanged: {
+        if (codexWindowOpen && codexWindowTitle && refreshMinutes("codex") > 0
+            && (sessionBarVisible || settings.codexShowHud)) {
+            if (sessionIdleCounts.codex !== 0)
+                sessionIdleCounts = Object.assign({}, sessionIdleCounts, {codex: 0});
+            readSessionUsage("codex");
+        }
+    }
     onAntigravitySignedInChanged: {
         if (!antigravitySignedIn)
             clearSessionUsage("antigravity");
+    }
+    onAntigravityWindowTitleChanged: {
+        if (antigravitySignedIn && antigravityWindowTitle && refreshMinutes("antigravity") > 0
+            && (sessionBarVisible || (settings.antigravityLiveTranslate && settings.antigravityShowHud))) {
+            if (sessionIdleCounts.antigravity !== 0)
+                sessionIdleCounts = Object.assign({}, sessionIdleCounts, {antigravity: 0});
+            readSessionUsage("antigravity");
+        }
     }
     onAntigravityWindowOpenChanged: {
         antigravityRetryIndex = 0;
@@ -576,21 +594,31 @@ PlasmoidItem {
         function updateAppWindows() {
             let codex = false;
             let antigravity = false;
+            let codexTitle = "";
+            let antigravityTitle = "";
             for (let row = 0; row < count; row++) {
                 const windowIndex = index(row, 0);
-                codex = codex || matchesApp(windowIndex, "codex");
-                antigravity = antigravity || matchesApp(windowIndex, "antigravity");
+                if (!codex && matchesApp(windowIndex, "codex")) {
+                    codex = true;
+                    codexTitle = String(data(windowIndex, Qt.DisplayRole) || "");
+                } else if (!antigravity && matchesApp(windowIndex, "antigravity")) {
+                    antigravity = true;
+                    antigravityTitle = String(data(windowIndex, Qt.DisplayRole) || "");
+                }
                 if (codex && antigravity)
                     break;
             }
             root.codexWindowOpen = codex;
             root.antigravityWindowOpen = antigravity;
+            root.codexWindowTitle = codexTitle;
+            root.antigravityWindowTitle = antigravityTitle;
         }
 
         onCountChanged: updateAppWindows()
         onDataChanged: (first, last, roles) => {
             if (!roles?.length || roles.includes(TaskManager.AbstractTasksModel.IsWindow)
-                || roles.includes(TaskManager.AbstractTasksModel.AppId))
+                || roles.includes(TaskManager.AbstractTasksModel.AppId)
+                || roles.includes(Qt.DisplayRole))
                 updateAppWindows();
         }
         onModelReset: updateAppWindows()
@@ -738,8 +766,12 @@ PlasmoidItem {
         if (request.active || !providerIsOpen(id) || (id === "antigravity" && !antigravitySignedIn))
             return;
         const args = [id, "--poll", sessionRevisions[id]];
-        if (id === "codex" && codexCursor)
-            args.push("--cursor", codexCursor);
+        if (id === "codex") {
+            if (codexCursor)
+                args.push("--cursor", codexCursor);
+            if (codexWindowTitle)
+                args.push("--title", codexWindowTitle);
+        }
         request.start(command("session_usage.py", args));
     }
 

@@ -432,6 +432,8 @@ PlasmoidItem {
     onAntigravityWindowOpenChanged: {
         antigravityRetryIndex = 0;
         antigravityStarting = antigravityWindowOpen;
+        if (!antigravityWindowOpen)
+            antigravityI18nError = "";
         updateWindowProvider("antigravity", antigravityWindowOpen);
     }
 
@@ -536,6 +538,42 @@ PlasmoidItem {
         }
         onModelReset: updateAppWindows()
         Component.onCompleted: updateAppWindows()
+    }
+
+    property string antigravityI18nError: ""
+    readonly property string antigravityLang: settings.antigravityLanguage === "en" ? "en" : "zh"
+
+    ExecutableRequest {
+        id: antigravityI18n
+        timeout: 18000
+        onCompleted: result => {
+            if (!result) {
+                root.antigravityI18nError = root.tr("Could not connect to Antigravity language helper", "无法连接 Antigravity 语言切换服务");
+                return;
+            }
+            if (result.ok) {
+                root.antigravityI18nError = "";
+                return;
+            }
+            if (result.error === "no_cdp" || result.error === "restart_needed") {
+                root.antigravityI18nError = root.tr("Quit Antigravity and launch it from this widget to enable live language switching.",
+                    "请先退出 Antigravity 并从小部件重新启动，以启用实时中英切换。");
+            } else if (result.error === "antigravity_missing") {
+                root.antigravityI18nError = root.tr("Antigravity executable not found", "未找到 Antigravity 可执行文件");
+            } else {
+                root.antigravityI18nError = root.tr("Could not switch Antigravity language", "无法切换 Antigravity 界面语言");
+            }
+        }
+    }
+
+    function toggleAntigravityLanguage() {
+        const next = antigravityLang === "zh" ? "en" : "zh";
+        settings.antigravityLanguage = next;
+        antigravityI18nError = "";
+        if (antigravityWindowOpen) {
+            antigravityI18n.cancel();
+            antigravityI18n.start(command("antigravity_i18n.py", ["set", next]));
+        }
     }
 
     Plasma5Support.DataSource {
@@ -888,7 +926,7 @@ PlasmoidItem {
                 PlasmaComponents.BusyIndicator {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                     Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                    running: root.refreshing || appLauncher.waitingForCodex
+                    running: root.refreshing || appLauncher.waitingForCodex || antigravityI18n.active
                     visible: running
                 }
                 PlasmaComponents.ToolButton {
@@ -910,9 +948,29 @@ PlasmoidItem {
                     icon.name: "antigravity"
                     text: root.tr("Open Antigravity", "打开 Antigravity")
                     display: PlasmaComponents.ToolButton.IconOnly
-                    onClicked: appLauncher.connectSource("/usr/bin/kstart --application antigravity")
+                    enabled: !antigravityI18n.active
+                    onClicked: {
+                        root.antigravityI18nError = "";
+                        if (root.settings.antigravityLiveTranslate)
+                            antigravityI18n.start(root.command("antigravity_i18n.py", ["launch", root.antigravityLang]));
+                        else
+                            appLauncher.connectSource("/usr/bin/kstart --application antigravity");
+                    }
                     QuotaToolTip {
-                        text: parent.text
+                        text: root.antigravityI18nError || parent.text
+                        visible: parent.hovered
+                    }
+                }
+                PlasmaComponents.ToolButton {
+                    visible: root.settings.antigravityLiveTranslate
+                    text: root.antigravityLang === "zh" ? "中" : "EN"
+                    font.bold: true
+                    enabled: !antigravityI18n.active
+                    onClicked: root.toggleAntigravityLanguage()
+                    QuotaToolTip {
+                        text: root.antigravityI18nError || (root.antigravityLang === "zh"
+                            ? root.tr("Antigravity UI: Chinese (click to switch to English)", "Antigravity 界面：中文（点击切换为英文）")
+                            : root.tr("Antigravity UI: English (click to switch to Chinese)", "Antigravity 界面：英文（点击切换为中文）"))
                         visible: parent.hovered
                     }
                 }

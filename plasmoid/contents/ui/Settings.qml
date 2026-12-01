@@ -18,6 +18,8 @@ Controls.ScrollView {
     property int cfg_antigravityRefreshMinutes: 5
     property alias cfg_codexSessionSeconds: codexSessionInterval.value
     property alias cfg_antigravitySessionSeconds: antigravitySessionInterval.value
+    property alias cfg_antigravityLiveTranslate: antigravityLiveTranslate.checked
+    property string cfg_antigravityLanguage: "zh"
     property int cfg_quotaStyle: 0
     property alias cfg_resetDisplay: resetDisplay.currentIndex
     property alias cfg_barThickness: barThickness.value
@@ -59,6 +61,7 @@ Controls.ScrollView {
         cfg_panelBackgroundColor = ProgressColor.normalize(cfg_panelBackgroundColor) || "#ffffff";
         cfg_cardBackgroundColor = ProgressColor.normalize(cfg_cardBackgroundColor) || "#ffffff";
         cfg_quotaStyle = style.currentIndex;
+        cfg_antigravityLanguage = antigravityLang.currentIndex === 1 ? "en" : "zh";
     }
 
     contentWidth: availableWidth
@@ -93,6 +96,22 @@ Controls.ScrollView {
             id: antigravitySessionInterval
             label: page.tr("Antigravity session interval (seconds)", "Antigravity 会话统计间隔（秒）")
             enabled: page.cfg_antigravityRefreshMinutes > 0
+        }
+        Controls.CheckBox {
+            id: antigravityLiveTranslate
+            Layout.topMargin: Kirigami.Units.smallSpacing
+            text: page.tr("Enable live EN/ZH switching when launching Antigravity", "从小部件启动 Antigravity 时启用实时中英切换")
+        }
+        OptionGrid {
+            enabled: antigravityLiveTranslate.checked
+            Controls.Label { text: page.tr("Default Antigravity language", "Antigravity 默认语言") }
+            Controls.ComboBox {
+                id: antigravityLang
+                Layout.fillWidth: true
+                model: ["中文", "English"]
+                currentIndex: page.cfg_antigravityLanguage === "en" ? 1 : 0
+                onActivated: index => page.cfg_antigravityLanguage = index === 1 ? "en" : "zh"
+            }
         }
 
         SectionHeading {

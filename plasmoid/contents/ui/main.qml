@@ -512,17 +512,34 @@ PlasmoidItem {
         filterByScreen: false
         filterMinimized: false
 
+        function matchesApp(windowIndex, app) {
+            if (!data(windowIndex, TaskManager.AbstractTasksModel.IsWindow))
+                return false;
+            const appId = String(data(windowIndex, TaskManager.AbstractTasksModel.AppId))
+                .toLowerCase().replace(/\s+\(.*\)$/, "").replace(/\.desktop$/, "");
+            return app === "codex" ? (appId === "chatgpt" || appId === "codex") : appId === "antigravity";
+        }
+
+        function focusAppWindow(app) {
+            for (let row = 0; row < count; row++) {
+                const windowIndex = index(row, 0);
+                if (!matchesApp(windowIndex, app))
+                    continue;
+                if (!data(windowIndex, TaskManager.AbstractTasksModel.IsMaximized))
+                    requestToggleMaximized(windowIndex);
+                requestActivate(windowIndex);
+                return true;
+            }
+            return false;
+        }
+
         function updateAppWindows() {
             let codex = false;
             let antigravity = false;
             for (let row = 0; row < count; row++) {
                 const windowIndex = index(row, 0);
-                if (!data(windowIndex, TaskManager.AbstractTasksModel.IsWindow))
-                    continue;
-                const appId = String(data(windowIndex, TaskManager.AbstractTasksModel.AppId))
-                    .toLowerCase().replace(/\s+\(.*\)$/, "").replace(/\.desktop$/, "");
-                codex = codex || appId === "chatgpt" || appId === "codex";
-                antigravity = antigravity || appId === "antigravity";
+                codex = codex || matchesApp(windowIndex, "codex");
+                antigravity = antigravity || matchesApp(windowIndex, "antigravity");
                 if (codex && antigravity)
                     break;
             }
@@ -931,13 +948,13 @@ PlasmoidItem {
                 }
                 PlasmaComponents.ToolButton {
                     icon.name: "chatgpt"
-                    text: root.tr("Open Codex", "打开 Codex")
+                    text: root.codexWindowOpen ? root.tr("Restore & maximize Codex", "恢复并最大化 Codex") : root.tr("Open Codex", "打开 Codex")
                     display: PlasmaComponents.ToolButton.IconOnly
                     enabled: !appLauncher.waitingForCodex
                     onClicked: {
                         appLauncher.codexLaunchError = "";
-                        appLauncher.connectSource(root.codexWindowOpen
-                            ? "/usr/bin/kstart --application chatgpt" : appLauncher.codexCommand);
+                        if (!desktopTasks.focusAppWindow("codex"))
+                            appLauncher.connectSource(appLauncher.codexCommand);
                     }
                     QuotaToolTip {
                         text: appLauncher.codexLaunchError || parent.text
@@ -946,11 +963,13 @@ PlasmoidItem {
                 }
                 PlasmaComponents.ToolButton {
                     icon.name: "antigravity"
-                    text: root.tr("Open Antigravity", "打开 Antigravity")
+                    text: root.antigravityWindowOpen ? root.tr("Restore & maximize Antigravity", "恢复并最大化 Antigravity") : root.tr("Open Antigravity", "打开 Antigravity")
                     display: PlasmaComponents.ToolButton.IconOnly
                     enabled: !antigravityI18n.active
                     onClicked: {
                         root.antigravityI18nError = "";
+                        if (desktopTasks.focusAppWindow("antigravity"))
+                            return;
                         if (root.settings.antigravityLiveTranslate)
                             antigravityI18n.start(root.command("antigravity_i18n.py", ["launch", root.antigravityLang]));
                         else

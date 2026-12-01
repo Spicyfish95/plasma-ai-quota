@@ -238,12 +238,15 @@
         [/^Worked for\s+(.+)$/i, "已处理 $1"],
     ];
 
+    const PATTERN_START = /^[0-9]|^(?:Step|Thought|Worked)\s/i;
     const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "CODE", "PRE", "TEXTAREA", "CANVAS", "IFRAME"]);
     const SKIP_SELECTOR = ".monaco-editor,.xterm,.terminal-wrapper,[contenteditable='true'],[data-agy-i18n-skip]";
     const ATTRS = ["placeholder", "title", "aria-label"];
 
     const originals = new WeakMap();
+    const processedText = new WeakMap();
     const attrOriginals = new WeakMap();
+    const processedAttr = new WeakMap();
     const pendingNodes = new Set();
     let rafId = 0;
     let observer = null;
@@ -264,6 +267,8 @@
         const direct = EXACT.get(trimmed);
         if (direct !== undefined)
             return text.replace(trimmed, direct);
+        if (!PATTERN_START.test(trimmed))
+            return null;
         for (let i = 0; i < PATTERNS.length; i++) {
             const [regex, replacement] = PATTERNS[i];
             if (regex.test(trimmed))
@@ -283,50 +288,69 @@
     }
 
     function translateTextNode(node) {
-        const parent = node.parentElement;
-        if (shouldSkipElement(parent))
-            return;
+        const value = node.nodeValue;
         if (currentLang === "en") {
             const orig = originals.get(node);
-            if (orig !== undefined && node.nodeValue !== orig)
+            if (orig !== undefined && value !== orig)
                 node.nodeValue = orig;
+            processedText.delete(node);
             return;
         }
-        const raw = originals.has(node) ? originals.get(node) : node.nodeValue;
-        if (!raw)
+        if (!value || processedText.get(node) === value)
             return;
-        const translated = lookup(raw);
-        if (translated !== null && translated !== node.nodeValue) {
-            if (!originals.has(node))
-                originals.set(node, raw);
+        if (shouldSkipElement(node.parentElement)) {
+            processedText.set(node, value);
+            return;
+        }
+        const translated = lookup(value);
+        if (translated !== null && translated !== value) {
+            originals.set(node, value);
             node.nodeValue = translated;
+            processedText.set(node, translated);
+        } else {
+            processedText.set(node, value);
         }
     }
 
     function translateAttrs(el) {
+        if (currentLang === "en") {
+            const saved = attrOriginals.get(el);
+            if (saved) {
+                for (let i = 0; i < ATTRS.length; i++) {
+                    const attr = ATTRS[i];
+                    if (saved[attr] !== undefined && el.getAttribute(attr) !== saved[attr])
+                        el.setAttribute(attr, saved[attr]);
+                }
+            }
+            processedAttr.delete(el);
+            return;
+        }
         if (shouldSkipElement(el))
             return;
+        let seen = processedAttr.get(el);
         let saved = attrOriginals.get(el);
         for (let i = 0; i < ATTRS.length; i++) {
             const attr = ATTRS[i];
             const val = el.getAttribute(attr);
             if (val === null)
                 continue;
-            if (currentLang === "en") {
-                if (saved && saved[attr] !== undefined && val !== saved[attr])
-                    el.setAttribute(attr, saved[attr]);
+            if (seen && seen[attr] === val)
                 continue;
+            const translated = lookup(val);
+            if (!seen) {
+                seen = {};
+                processedAttr.set(el, seen);
             }
-            const raw = saved && saved[attr] !== undefined ? saved[attr] : val;
-            const translated = lookup(raw);
             if (translated !== null && translated !== val) {
                 if (!saved) {
                     saved = {};
                     attrOriginals.set(el, saved);
                 }
-                if (saved[attr] === undefined)
-                    saved[attr] = raw;
+                saved[attr] = val;
                 el.setAttribute(attr, translated);
+                seen[attr] = translated;
+            } else {
+                seen[attr] = val;
             }
         }
     }
@@ -391,7 +415,7 @@
             for (let i = 0; i < mutations.length; i++) {
                 const m = mutations[i];
                 if (m.type === "characterData") {
-                    if (m.target && !originals.has(m.target))
+                    if (m.target && processedText.get(m.target) !== m.target.nodeValue)
                         pendingNodes.add(m.target);
                 } else if (m.type === "childList") {
                     for (let j = 0; j < m.addedNodes.length; j++)

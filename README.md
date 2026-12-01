@@ -33,6 +33,8 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 `0.3.69` 新增 Antigravity 实时中英切换功能（参考 [Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans) 的零改包思路，不修改应用文件、无常驻后台守护进程）。可在 **常规 → 账户刷新** 开关「从小部件启动 Antigravity 时启用实时中英切换」并设置默认语言；启用后，通过小部件启动 Antigravity 会仅在 `127.0.0.1` 开启调试端口并按需注入轻量翻译脚本，小部件标题栏和 Antigravity 窗口内均提供「中 / EN」实时切换按钮（英文模式自动断开 `MutationObserver` 实现零开销，中文模式采用 `requestAnimationFrame` 增量批处理并跳过编辑器/终端/代码块）。如需扩展词条，可在 `~/.config/plasma-ai-quota/antigravity-translations.json` 添加 `{"English": "中文"}` 映射。定向测试已覆盖模拟 CDP WebSocket 注入、页面过滤、自定义词典合并、JS 语法与 `qmllint` 检查。
 
+`0.3.70` 优化翻译单次命中缓存与应用窗口激活行为：Antigravity 翻译脚本为每个文本节点与属性记录最近处理值，已翻译节点、无需翻译节点及脚本自身写入均以 `O(1)` 跳过，并通过前缀预筛避免对普通文本执行正则匹配；Codex 与 Antigravity 已打开时，再次点击小部件标题栏图标改为通过 Plasma `TaskManager` 原生恢复并最大化窗口，不再重复触发 `kstart` 或 CDP 启动进程。定向测试已覆盖 Node.js 翻译缓存与中英切换回归及 `qmllint` 检查。
+
 小部件在左下角以相同的格式显示 Codex 和 Antigravity 的会话标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。Token 数使用 K、M、B 缩写，缺少数据的指标显示 `—`。
 
 面板可见、应用窗口已打开且开启对应账户的自动刷新时，小部件只读查询本机数据。已有统计时默认每两秒检查一次，可在「账户刷新」分别调为 2–60 秒。会话记录有变化时才重新解析。无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。

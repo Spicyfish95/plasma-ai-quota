@@ -61,7 +61,7 @@
         let box = input.parentElement;
         for (let depth = 0; depth < 7 && box && box !== document.body; depth++, box = box.parentElement) {
             const rows = Array.from(box.querySelectorAll("div")).filter(div => {
-                if (div.id === HUD_ID || div.contains(input))
+                if (div.closest(`#${HUD_ID}`) || div.contains(input))
                     return false;
                 const r = div.getBoundingClientRect();
                 if (r.width < 220 || r.height < 20 || r.height > 64 || r.top < inputRect.bottom - 14)
@@ -73,10 +73,10 @@
             });
             if (rows.length) {
                 const row = rows.sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
-                const children = Array.from(row.children).filter(c => c.id !== HUD_ID);
-                if (children.length >= 2)
-                    return { container: row, before: children[children.length - 1], inline: true };
-                return { container: row, before: null, inline: true };
+                let toolbar = row;
+                while (toolbar.parentElement !== box)
+                    toolbar = toolbar.parentElement;
+                return { container: box, after: toolbar, inline: false };
             }
         }
         return { container: input.closest("form") || input.parentElement, before: null, inline: false };
@@ -202,6 +202,7 @@
         const target = findHudTarget();
         const container = target.container;
         const inlineTarget = target.inline;
+        const codex = appName() === "Codex";
         if (!container) {
             const pop = document.getElementById(POPOVER_ID);
             if (pop)
@@ -229,10 +230,32 @@
             });
         }
         hud.removeAttribute("title");
-        const layoutMode = inlineTarget ? "inline" : "below";
+        const layoutMode = codex ? "codex-status" : inlineTarget ? "inline" : "below";
         if (hud.dataset.agyHudMode !== layoutMode) {
             hud.dataset.agyHudMode = layoutMode;
-            Object.assign(hud.style, inlineTarget ? {
+            Object.assign(hud.style, codex ? {
+                display: "flex",
+                boxSizing: "border-box",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                flexWrap: "wrap",
+                flex: "0 0 auto",
+                gridColumn: "1 / -1",
+                columnGap: "12px",
+                rowGap: "4px",
+                margin: "4px 0 0",
+                padding: "5px 4px 0",
+                width: "100%",
+                minWidth: "0",
+                borderTop: "1px solid color-mix(in srgb, currentColor 18%, transparent)",
+                overflow: "visible",
+                fontSize: "11px",
+                fontVariantNumeric: "tabular-nums",
+                lineHeight: "16px",
+                userSelect: "none",
+                pointerEvents: "auto",
+                cursor: "default",
+            } : inlineTarget ? {
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -266,9 +289,9 @@
             });
         }
         hud.style.color = mutedTextColor();
-        if (target.before && target.before.parentElement === container) {
-            if (hud.parentElement !== container || hud.nextElementSibling !== target.before)
-                container.insertBefore(hud, target.before);
+        if (target.after) {
+            if (hud.parentElement !== container || hud.previousElementSibling !== target.after)
+                target.after.after(hud);
         } else if (hud.parentElement !== container) {
             container.appendChild(hud);
         }
@@ -306,7 +329,9 @@
         }
 
         const iconStyle = "width:13px;height:13px;flex-shrink:0;opacity:0.78;vertical-align:-2px;";
-        const spanStyle = "display:inline-flex;align-items:center;gap:4px;white-space:nowrap;";
+        const spanStyle = codex
+            ? "display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere;"
+            : "display:inline-flex;align-items:center;gap:4px;white-space:nowrap;";
         hud.innerHTML =
             `<span style="${spanStyle}">` +
                 `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="${iconStyle}">` +
@@ -378,6 +403,8 @@
     }
 
     window.__agyQuotaUpdateHud = renderHud;
+    if (appName() === "Codex")
+        window.__agyQuotaCodexStatusRow = true;
     if (window.__agyQuotaLastUsage)
         renderHud(window.__agyQuotaLastUsage);
 })();

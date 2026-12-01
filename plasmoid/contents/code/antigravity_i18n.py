@@ -320,7 +320,9 @@ def apply_codex_hud(port, usage):
     for target in targets:
         ws_url = target["webSocketDebuggerUrl"]
         try:
-            fast = f"(() => {{ if (typeof window.__agyQuotaUpdateHud !== 'function') return false; {hud_expr} return true; }})()"
+            fast = ("(() => { if (!window.__agyQuotaCodexStatusRow || "
+                    "typeof window.__agyQuotaUpdateHud !== 'function') return false; "
+                    f"{hud_expr} return true; }})()")
             responses = cdp_eval(ws_url, [
                 ("Runtime.evaluate", {"expression": fast, "returnByValue": True, "silent": True}),
             ], timeout=2.0)

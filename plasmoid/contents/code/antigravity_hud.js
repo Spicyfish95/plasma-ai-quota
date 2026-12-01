@@ -230,14 +230,14 @@
             });
         }
         hud.removeAttribute("title");
-        const layoutMode = codex ? "codex-status" : inlineTarget ? "inline" : "below";
+        const layoutMode = codex ? "codex-centered-status" : inlineTarget ? "inline" : "below";
         if (hud.dataset.agyHudMode !== layoutMode) {
             hud.dataset.agyHudMode = layoutMode;
             Object.assign(hud.style, codex ? {
                 display: "flex",
                 boxSizing: "border-box",
                 alignItems: "center",
-                justifyContent: "flex-end",
+                justifyContent: "center",
                 flexWrap: "wrap",
                 flex: "0 0 auto",
                 gridColumn: "1 / -1",
@@ -404,7 +404,7 @@
 
     window.__agyQuotaUpdateHud = renderHud;
     if (appName() === "Codex")
-        window.__agyQuotaCodexStatusRow = true;
+        window.__agyQuotaCodexStatusRow = "centered";
     if (window.__agyQuotaLastUsage)
         renderHud(window.__agyQuotaLastUsage);
 })();

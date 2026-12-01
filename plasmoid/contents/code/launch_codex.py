@@ -1,3 +1,4 @@
+import argparse
 import os
 from pathlib import Path
 import select
@@ -29,7 +30,7 @@ def desktop_processes(executable):
         os.close(fd)
 
 
-def launch(executable, command, timeout=20):
+def launch(executable, command, timeout=20, detach=False):
     deadline = time.monotonic() + timeout
     for fd in desktop_processes(executable):
         try:
@@ -39,9 +40,21 @@ def launch(executable, command, timeout=20):
                 return 75
         finally:
             os.close(fd)
+    if detach:
+        subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return 0
     return subprocess.call(command)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Launch Codex desktop app")
+    parser.add_argument("--cdp-port", type=int, default=0)
+    args = parser.parse_args()
+    if args.cdp_port > 0:
+        raise SystemExit(launch(Path("/usr/lib/chatgpt/ChatGPT"),
+                                ["/usr/bin/chatgpt", "--remote-debugging-address=127.0.0.1",
+                                 f"--remote-debugging-port={args.cdp_port}"],
+                                detach=True))
     raise SystemExit(launch(Path("/usr/lib/chatgpt/ChatGPT"),
                             ["/usr/bin/kstart", "--application", "chatgpt"]))

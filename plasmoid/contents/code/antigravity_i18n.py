@@ -19,7 +19,7 @@ OVERLAY_PATH = Path(__file__).resolve().with_name("antigravity_overlay.js")
 HUD_PATH = Path(__file__).resolve().with_name("antigravity_hud.js")
 
 
-def scan_antigravity_processes():
+def scan_app_processes(match_substr, binary_name):
     running = False
     for process in Path("/proc").iterdir():
         if not process.name.isdecimal():
@@ -31,9 +31,9 @@ def scan_antigravity_processes():
         except OSError:
             continue
         tokens = [token for token in raw.replace("\0", " ").split() if token]
-        if not tokens or "antigravity" not in tokens[0].lower():
+        if not tokens or match_substr not in tokens[0].lower():
             continue
-        if Path(tokens[0]).name.lower() == "antigravity":
+        if Path(tokens[0]).name.lower() == binary_name:
             running = True
         match = re.search(r"--remote-debugging-port(?:=|\s+)(\d+)", raw)
         if match:
@@ -43,8 +43,16 @@ def scan_antigravity_processes():
     return running, None
 
 
+def scan_antigravity_processes():
+    return scan_app_processes("antigravity", "antigravity")
+
+
 def find_cdp_port():
     return scan_antigravity_processes()[1]
+
+
+def find_codex_cdp_port():
+    return scan_app_processes("chatgpt", "chatgpt")[1]
 
 
 def list_targets(port, timeout=1.5):
@@ -292,17 +300,65 @@ def launch_with_cdp(lang, port):
             **({} if applied > 0 else {"error": "no_targets"})}
 
 
+def is_codex_target_page(target):
+    if not isinstance(target, dict) or not target.get("webSocketDebuggerUrl"):
+        return False
+    if target.get("type") not in ("page", "webview"):
+        return False
+    url = str(target.get("url") or "")
+    return bool(url) and not url.startswith(("devtools://", "data:", "about:"))
+
+
+def apply_codex_hud(port, usage):
+    targets = [target for target in list_targets(port) if is_codex_target_page(target)]
+    if not targets:
+        return 0
+    hud_expr = f"window.__agyQuotaUpdateHud({json.dumps(usage, ensure_ascii=False)});"
+    script = None
+    applied = 0
+    for target in targets:
+        ws_url = target["webSocketDebuggerUrl"]
+        try:
+            fast = f"(() => {{ if (typeof window.__agyQuotaUpdateHud !== 'function') return false; {hud_expr} return true; }})()"
+            responses = cdp_eval(ws_url, [
+                ("Runtime.evaluate", {"expression": fast, "returnByValue": True, "silent": True}),
+            ], timeout=2.0)
+            if responses and isinstance(responses[0], dict) and responses[0].get("result", {}).get("value") is True:
+                applied += 1
+                continue
+            if script is None:
+                script = "window.__agyQuotaAppName = 'Codex';\n" + HUD_PATH.read_text(encoding="utf-8")
+            cdp_eval(ws_url, [
+                ("Page.addScriptToEvaluateOnNewDocument", {"source": script}),
+                ("Runtime.evaluate", {"expression": script, "silent": True}),
+                ("Runtime.evaluate", {"expression": f"if (typeof window.__agyQuotaUpdateHud === 'function') {hud_expr}", "silent": True}),
+            ])
+            applied += 1
+        except (OSError, ValueError):
+            continue
+    return applied
+
+
 def main():
     parser = argparse.ArgumentParser(description="Launch Antigravity with live EN/ZH UI switching")
-    parser.add_argument("action", choices=("launch", "set", "ensure", "hud"))
-    parser.add_argument("lang", choices=("zh", "en"))
+    parser.add_argument("action", choices=("launch", "set", "ensure", "hud", "codex-hud"))
+    parser.add_argument("lang", nargs="?", choices=("zh", "en"), default="zh")
     parser.add_argument("--port", type=int, default=DEFAULT_CDP_PORT)
     parser.add_argument("--usage", help="JSON session usage payload for in-app HUD")
     parser.add_argument("--request-id", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     try:
-        if args.action == "launch":
+        if args.action == "codex-hud":
+            port = find_codex_cdp_port()
+            if port is None:
+                result = {"ok": False, "error": "no_cdp"}
+            else:
+                usage = json.loads(args.usage) if args.usage else None
+                applied = apply_codex_hud(port, usage)
+                result = {"ok": applied > 0, "port": port, "targets": applied,
+                          **({} if applied > 0 else {"error": "no_targets"})}
+        elif args.action == "launch":
             result = launch_with_cdp(args.lang, args.port)
         else:
             port = find_cdp_port()

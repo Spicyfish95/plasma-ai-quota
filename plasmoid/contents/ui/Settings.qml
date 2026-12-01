@@ -17,6 +17,7 @@ Controls.ScrollView {
     property int cfg_codexRefreshMinutes: 5
     property int cfg_antigravityRefreshMinutes: 5
     property alias cfg_codexSessionSeconds: codexSessionInterval.value
+    property alias cfg_codexShowHud: codexShowHud.checked
     property alias cfg_antigravitySessionSeconds: antigravitySessionInterval.value
     property alias cfg_antigravityLiveTranslate: antigravityLiveTranslate.checked
     property string cfg_antigravityLanguage: "zh"
@@ -87,6 +88,10 @@ Controls.ScrollView {
             id: codexSessionInterval
             label: page.tr("Codex session interval (seconds)", "Codex 会话统计间隔（秒）")
             enabled: page.cfg_codexRefreshMinutes > 0
+        }
+        Controls.CheckBox {
+            id: codexShowHud
+            text: page.tr("Show session info in Codex toolbar", "在 Codex 工具栏显示会话信息")
         }
         RefreshSettings {
             Layout.topMargin: Kirigami.Units.smallSpacing

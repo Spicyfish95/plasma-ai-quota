@@ -20,12 +20,75 @@
         }[ch]));
     }
 
+    function appName() {
+        return window.__agyQuotaAppName || "Antigravity";
+    }
+
     function isEnglish() {
+        if (appName() === "Codex")
+            return !(document.documentElement.lang || navigator.language || "").toLowerCase().startsWith("zh");
         try {
             return window.localStorage?.getItem("antigravityHansLang") === "en";
         } catch (_e) {
             return false;
         }
+    }
+
+    function mutedTextColor() {
+        if (appName() !== "Codex")
+            return "var(--muted-foreground, rgba(160, 166, 178, 0.88))";
+        try {
+            const bg = getComputedStyle(document.body).backgroundColor || "";
+            const m = bg.match(/\d+/g);
+            if (m && m.length >= 3) {
+                const luma = 0.299 * Number(m[0]) + 0.587 * Number(m[1]) + 0.114 * Number(m[2]);
+                return luma > 128 ? "rgba(87, 96, 106, 0.9)" : "rgba(160, 166, 178, 0.88)";
+            }
+        } catch (_e) {}
+        return "rgba(110, 118, 129, 0.9)";
+    }
+
+    function findCodexTarget() {
+        const inputs = Array.from(document.querySelectorAll('[contenteditable="true"], textarea'))
+            .filter(el => {
+                const r = el.getBoundingClientRect();
+                return r.width > 120 && r.height > 14 && r.bottom > window.innerHeight * 0.45;
+            });
+        const input = inputs.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0];
+        if (!input)
+            return { container: null, before: null, inline: false };
+        const inputRect = input.getBoundingClientRect();
+        let box = input.parentElement;
+        for (let depth = 0; depth < 7 && box && box !== document.body; depth++, box = box.parentElement) {
+            const rows = Array.from(box.querySelectorAll("div")).filter(div => {
+                if (div.id === HUD_ID || div.contains(input))
+                    return false;
+                const r = div.getBoundingClientRect();
+                if (r.width < 220 || r.height < 20 || r.height > 64 || r.top < inputRect.bottom - 14)
+                    return false;
+                const style = getComputedStyle(div);
+                return (style.display === "flex" || style.display === "inline-flex")
+                    && style.flexDirection !== "column"
+                    && div.querySelectorAll("button").length >= 2;
+            });
+            if (rows.length) {
+                const row = rows.sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
+                const children = Array.from(row.children).filter(c => c.id !== HUD_ID);
+                if (children.length >= 2)
+                    return { container: row, before: children[children.length - 1], inline: true };
+                return { container: row, before: null, inline: true };
+            }
+        }
+        return { container: input.closest("form") || input.parentElement, before: null, inline: false };
+    }
+
+    function findHudTarget() {
+        if (appName() === "Codex")
+            return findCodexTarget();
+        const footer = document.querySelector(".agy-composer-footer");
+        if (footer && footer.firstElementChild)
+            return { container: footer.firstElementChild, before: null, inline: true };
+        return { container: document.querySelector('[data-testid="agent-input-box"]'), before: null, inline: false };
     }
 
     function getPopover() {
@@ -96,7 +159,7 @@
             [en ? "Cache write" : "缓存写入", compactTokens(usage.cacheWrite)],
             [en ? "Output" : "输出", compactTokens(usage.output)],
         ];
-        const headerTitle = en ? "Antigravity session tokens" : "Antigravity 会话 Token";
+        const headerTitle = en ? appName() + " session tokens" : appName() + " 会话 Token";
         const sessionTitle = usage.title || (en ? "Untitled session" : "未命名会话");
         pop.innerHTML =
             `<div style="font-weight:600;margin-bottom:2px;color:#ffffff;">${escapeHtml(headerTitle)}</div>` +
@@ -113,9 +176,9 @@
         if (window !== window.top || !document.body)
             return;
         window.__agyQuotaLastUsage = usage;
-        const footer = document.querySelector(".agy-composer-footer");
-        const inlineTarget = footer && footer.firstElementChild ? footer.firstElementChild : null;
-        const container = inlineTarget || document.querySelector('[data-testid="agent-input-box"]');
+        const target = findHudTarget();
+        const container = target.container;
+        const inlineTarget = target.inline;
         const existing = document.getElementById(HUD_ID);
         if (!usage || !container) {
             const pop = document.getElementById(POPOVER_ID);
@@ -166,7 +229,6 @@
                 borderRadius: "6px",
                 fontSize: "11.5px",
                 lineHeight: "16px",
-                color: "var(--muted-foreground, rgba(160, 166, 178, 0.88))",
                 userSelect: "none",
                 pointerEvents: "auto",
                 cursor: "default",
@@ -182,14 +244,18 @@
                 overflow: "visible",
                 fontSize: "11.5px",
                 lineHeight: "16px",
-                color: "var(--muted-foreground, rgba(160, 166, 178, 0.88))",
                 userSelect: "none",
                 pointerEvents: "auto",
                 cursor: "default",
             });
         }
-        if (hud.parentElement !== container)
+        hud.style.color = mutedTextColor();
+        if (target.before && target.before.parentElement === container) {
+            if (hud.parentElement !== container || hud.nextElementSibling !== target.before)
+                container.insertBefore(hud, target.before);
+        } else if (hud.parentElement !== container) {
             container.appendChild(hud);
+        }
 
         const en = isEnglish();
         const parts = [];

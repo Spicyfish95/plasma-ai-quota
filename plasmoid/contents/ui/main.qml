@@ -424,6 +424,8 @@ PlasmoidItem {
     onCodexWindowOpenChanged: {
         if (codexWindowOpen)
             appLauncher.codexLaunchError = "";
+        else
+            codexHudSync.cancel();
         updateWindowProvider("codex", codexWindowOpen);
     }
     onAntigravitySignedInChanged: {
@@ -491,6 +493,17 @@ PlasmoidItem {
                     root.pushAntigravityHud(root.sessionUsages.antigravity);
             } else {
                 antigravityHudSync.start(root.command("antigravity_i18n.py", ["hud", root.antigravityLang, "--usage", "null"]));
+            }
+        }
+        function onCodexShowHudChanged() {
+            if (!root.codexWindowOpen)
+                return;
+            codexHudSync.cancel();
+            if (root.settings.codexShowHud) {
+                if (root.sessionUsages.codex)
+                    root.pushCodexHud(root.sessionUsages.codex);
+            } else {
+                codexHudSync.start(root.command("antigravity_i18n.py", ["codex-hud", "--usage", "null"]));
             }
         }
     }
@@ -629,9 +642,35 @@ PlasmoidItem {
         }
     }
 
+    ExecutableRequest {
+        id: codexHudSync
+        property var pendingUsage: null
+        timeout: 12000
+        onCompleted: {
+            if (pendingUsage !== null) {
+                const next = pendingUsage;
+                pendingUsage = null;
+                root.pushCodexHud(next);
+            }
+        }
+    }
+
+    function pushCodexHud(usage) {
+        if (!codexWindowOpen || !settings.codexShowHud)
+            return;
+        if (codexHudSync.active) {
+            codexHudSync.pendingUsage = usage ?? false;
+            return;
+        }
+        codexHudSync.pendingUsage = null;
+        const payload = usage === false || usage === null ? "null" : JSON.stringify(usage);
+        codexHudSync.start(command("antigravity_i18n.py", ["codex-hud", "--usage", payload]));
+    }
+
     Plasma5Support.DataSource {
         id: appLauncher
-        readonly property string codexCommand: Backend.command(Qt.resolvedUrl("../code/launch_codex.py"), [])
+        readonly property string codexCommand: Backend.command(Qt.resolvedUrl("../code/launch_codex.py"),
+            root.settings.codexShowHud ? ["--cdp-port", "19223"] : [])
         readonly property bool waitingForCodex: connectedSources.includes(codexCommand)
         readonly property string launchErrorText: root.tr("Could not open the desktop app", "无法打开桌面应用")
         property string codexLaunchError: ""
@@ -691,6 +730,8 @@ PlasmoidItem {
             sessionUsages = Object.assign({}, sessionUsages, {[id]: usage});
             if (id === "antigravity")
                 pushAntigravityHud(usage);
+            else if (id === "codex")
+                pushCodexHud(usage);
         }
     }
 
@@ -1028,7 +1069,8 @@ PlasmoidItem {
         SessionPoller {
             providerId: "codex"
             seconds: root.settings.codexSessionSeconds
-            running: panel.visible && root.settings.showSessionBar && root.codexWindowOpen && root.refreshMinutes("codex") > 0
+            running: panel.visible && (root.settings.showSessionBar || root.settings.codexShowHud)
+                && root.codexWindowOpen && root.refreshMinutes("codex") > 0
         }
 
         ColumnLayout {

@@ -5,6 +5,7 @@
         <entry name="codexRefreshMinutes" type="Int"><default>5</default><min>-60</min><max>60</max></entry>
         <entry name="antigravityRefreshMinutes" type="Int"><default>5</default><min>-60</min><max>60</max></entry>
         <entry name="codexSessionSeconds" type="Int"><default>2</default><min>2</min><max>60</max></entry>
+        <entry name="codexShowHud" type="Bool"><default>true</default></entry>
         <entry name="antigravitySessionSeconds" type="Int"><default>2</default><min>2</min><max>60</max></entry>
         <entry name="antigravityLiveTranslate" type="Bool"><default>true</default></entry>
         <entry name="antigravityLanguage" type="String"><default>zh</default></entry>

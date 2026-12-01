@@ -420,7 +420,11 @@ PlasmoidItem {
         settings.providerOrder = JSON.stringify(stored.map(id => visible.has(id) ? visibleIds[index++] : id));
     }
 
-    onCodexWindowOpenChanged: updateWindowProvider("codex", codexWindowOpen)
+    onCodexWindowOpenChanged: {
+        if (codexWindowOpen)
+            appLauncher.codexLaunchError = "";
+        updateWindowProvider("codex", codexWindowOpen);
+    }
     onAntigravitySignedInChanged: {
         if (!antigravitySignedIn)
             clearSessionUsage("antigravity");
@@ -939,7 +943,17 @@ PlasmoidItem {
                 visible: root.tabsMode && root.orderedProviders.length > 0
                 clip: true
                 spacing: Kirigami.Units.smallSpacing
-                currentIndex: root.orderedProviders.length ? root.selectedProviderIndex : -1
+                function syncCurrentIndex() {
+                    currentIndex = root.orderedProviders.length ? root.selectedProviderIndex : -1;
+                }
+                onCountChanged: syncCurrentIndex()
+                Component.onCompleted: syncCurrentIndex()
+
+                Connections {
+                    target: root
+                    function onSelectedProviderIndexChanged() { providerTabs.syncCurrentIndex(); }
+                    function onOrderedProviderIdsChanged() { providerTabs.syncCurrentIndex(); }
+                }
 
                 Repeater {
                     model: root.orderedProviderIds
@@ -991,7 +1005,7 @@ PlasmoidItem {
                     PlasmaComponents.Label {
                         Layout.fillWidth: true
                         Layout.margins: Kirigami.Units.smallSpacing
-                        visible: root.globalError.length > 0 || root.providers.length === 0
+                        visible: root.globalError.length > 0 || root.orderedProviders.length === 0
                         text: root.globalError || (root.refreshing ? root.tr("Loading providers…", "正在读取服务商…") : root.tr("Open Codex or Antigravity, or add an API provider in settings.", "打开 Codex 或 Antigravity，或在设置中添加 API 服务商。"))
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap

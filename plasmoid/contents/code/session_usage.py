@@ -150,30 +150,36 @@ def file_version(path):
     return stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
-def session_snapshot(read, path, title, known_revision, *, sqlite=False):
-    if known_revision is not None:
-        wal = file_version(path.with_name(path.name + "-wal")) if sqlite else None
-        identity = str(path), title, file_version(path), wal
-        revision = blake2s(repr(identity).encode(), digest_size=12).hexdigest()
-        if revision == known_revision:
-            return {"unchanged": True}
-    usage = read(path)
-    if usage is not None:
-        usage["title"] = title
-    return usage if known_revision is None else {"revision": revision, "usage": usage}
+def candidate_identity(path, title, *, sqlite=False):
+    version = file_version(path)
+    if version is None:
+        return None
+    wal = file_version(path.with_name(path.name + "-wal")) if sqlite else None
+    return str(path), title, version, wal
 
 
 def pick_session(candidates, read, known_revision, *, sqlite=False):
+    entries = []
     for path, title in candidates:
         if not path.is_file():
             continue
+        identity = candidate_identity(path, title, sqlite=sqlite)
+        if identity is not None:
+            entries.append((path, title, identity))
+    revision = None
+    if known_revision is not None:
+        revision = blake2s(repr([identity for _, _, identity in entries]).encode(), digest_size=12).hexdigest()
+        if revision == known_revision:
+            return {"unchanged": True}
+    for path, title, _ in entries:
         try:
-            result = session_snapshot(read, path, title, known_revision, sqlite=sqlite)
+            usage = read(path)
         except (OSError, ValueError, sqlite3.Error):
             continue
-        if result is not None and (known_revision is None or result.get("unchanged") or result.get("usage") is not None):
-            return result
-    return None
+        if usage is not None:
+            usage["title"] = title
+            return usage if known_revision is None else {"revision": revision, "usage": usage}
+    return None if known_revision is None else {"revision": revision, "usage": None}
 
 
 def read_antigravity_usage(path):
@@ -207,10 +213,12 @@ def codex_rollout_usage(stream):
             event = json.loads(line)
         except (ValueError, RecursionError):
             continue
-        if event.get("type") != "event_msg":
+        if not isinstance(event, dict) or event.get("type") != "event_msg":
             continue
-        payload = event["payload"]
-        kind = payload["type"]
+        payload = event.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        kind = payload.get("type")
         if kind == "task_started":
             turn = payload.get("turn_id")
             turn_output = 0

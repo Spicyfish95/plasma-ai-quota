@@ -331,17 +331,20 @@ PlasmoidItem {
     function resetTimeText(reset) {
         if (reset === null)
             return tr("No reset information", "无重置信息");
-        if (settings.resetDisplay !== 1)
-            return tr("Resets ", "重置于 ") + Qt.formatDateTime(new Date(reset * 1000), "MM-dd HH:mm");
-        const seconds = reset - resetClock / 1000;
+        if (settings.resetDisplay !== 1) {
+            const date = new Date(reset * 1000);
+            const today = date.toDateString() === new Date(resetClock).toDateString();
+            return tr("Resets ", "重置于 ") + Qt.formatDateTime(date, today ? "HH:mm" : "MM-dd HH:mm");
+        }
+        const seconds = Math.ceil((reset * 1000 - resetClock) / 1000);
         if (seconds <= 0)
             return tr("Reset time reached", "重置时间已到");
-        const minutes = Math.ceil(seconds / 60);
-        const days = Math.floor(minutes / 1440);
-        const hours = Math.floor(minutes % 1440 / 60);
-        const duration = days ? days + tr("d ", " 天 ") + hours + tr("h", " 小时")
-            : hours ? hours + tr("h ", " 小时 ") + minutes % 60 + tr("m", " 分钟")
-            : minutes + tr("m", " 分钟");
+        const days = Math.floor(seconds / 86400);
+        const hours = Math.floor(seconds / 3600) % 24;
+        const minutes = Math.floor(seconds / 60) % 60;
+        const duration = days ? days + "d " + hours + "h"
+            : hours ? hours + "h " + minutes + "m"
+            : minutes ? minutes + "m " + seconds % 60 + "s" : seconds + "s";
         return chinese ? duration + "后重置" : "Resets in " + duration;
     }
 
@@ -790,13 +793,61 @@ PlasmoidItem {
             }
         }
 
+        function scheduleResetText() {
+            resetTextTimer.stop();
+            if (!visible)
+                return;
+
+            root.resetClock = Date.now();
+            const resets = [];
+            for (const provider of root.visibleProviders) {
+                for (const metric of provider.rows) {
+                    if (metric.reset !== null)
+                        resets.push(metric.reset);
+                }
+            }
+            if (!resets.length)
+                return;
+
+            let delay = Infinity;
+            if (root.settings.resetDisplay !== 1) {
+                const now = new Date(root.resetClock);
+                const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+                delay = midnight.getTime() - root.resetClock;
+            } else {
+                for (const reset of resets) {
+                    const remaining = reset * 1000 - root.resetClock;
+                    if (remaining <= 0)
+                        continue;
+                    const seconds = Math.ceil(remaining / 1000);
+                    const unit = seconds >= 86400 ? 3600 : seconds >= 3600 ? 60 : 1;
+                    // The label changes when its rounded seconds fall below this unit boundary.
+                    const boundary = Math.floor(seconds / unit) * unit - 1;
+                    delay = Math.min(delay, remaining - boundary * 1000);
+                }
+            }
+            if (Number.isFinite(delay)) {
+                resetTextTimer.interval = Math.ceil(delay);
+                resetTextTimer.start();
+            }
+        }
+
+        Component.onCompleted: scheduleResetText()
+        onVisibleChanged: scheduleResetText()
+
+        Connections {
+            target: root
+            function onVisibleProvidersChanged() { panel.scheduleResetText(); }
+        }
+
+        Connections {
+            target: root.settings
+            function onResetDisplayChanged() { panel.scheduleResetText(); }
+        }
+
         Timer {
-            running: panel.visible && root.settings.resetDisplay === 1
-                && root.visibleProviders.some(provider => provider.rows.some(metric => metric.reset > root.resetClock / 1000))
-            interval: 15000
-            triggeredOnStart: true
-            repeat: true
-            onTriggered: root.resetClock = Date.now()
+            id: resetTextTimer
+            onTriggered: panel.scheduleResetText()
         }
 
         SessionPoller {

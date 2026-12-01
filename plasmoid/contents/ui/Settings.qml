@@ -125,7 +125,7 @@ Controls.ScrollView {
             Controls.ComboBox {
                 id: resetDisplay
                 Layout.fillWidth: true
-                model: page.chinese ? ["具体日期", "天数倒计时"] : ["Date and time", "Countdown"]
+                model: page.chinese ? ["具体日期", "倒计时"] : ["Date and time", "Countdown"]
             }
             Controls.Label { text: page.tr("Balance symbol", "余额符号") }
             Controls.ComboBox {

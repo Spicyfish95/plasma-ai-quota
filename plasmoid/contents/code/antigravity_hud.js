@@ -190,20 +190,22 @@
         if (window !== window.top || !document.body)
             return;
         window.__agyQuotaLastUsage = usage;
+        const existing = document.getElementById(HUD_ID);
+        if (!usage || !matchesCurrentConversation(usage)) {
+            if (existing)
+                existing.remove();
+            const pop = document.getElementById(POPOVER_ID);
+            if (pop)
+                pop.remove();
+            return;
+        }
         const target = findHudTarget();
         const container = target.container;
         const inlineTarget = target.inline;
-        const existing = document.getElementById(HUD_ID);
-        if (!usage || !matchesCurrentConversation(usage) || !container) {
+        if (!container) {
             const pop = document.getElementById(POPOVER_ID);
-            if (!usage || !matchesCurrentConversation(usage)) {
-                if (existing)
-                    existing.remove();
-                if (pop)
-                    pop.remove();
-            } else if (pop) {
+            if (pop)
                 pop.style.display = "none";
-            }
             return;
         }
         let hud = existing;
@@ -337,7 +339,11 @@
         });
     }
 
-    if (!window.__agyQuotaHudObserver && window === window.top && document.body) {
+    if (window.__agyQuotaHudObserver) {
+        window.__agyQuotaHudObserver.disconnect();
+        window.__agyQuotaHudObserver = null;
+    }
+    if (window === window.top && document.body) {
         let remountTimer = 0;
         let lastHref = window.location.href;
         const hudObserver = new MutationObserver(() => {

@@ -65,6 +65,8 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 `0.3.85` 修复新建对话误显示上一条对话统计的问题：`session_usage.py` 为 Antigravity 会话结果补充 `id`（UUID）；`antigravity_hud.js` 校验当前页面路由与会话 ID，在 Antigravity 新建对话/未匹配对话及 Codex 新建聊天页自动隐藏工具栏 HUD，并在 SPA 路由切换时即时响应（隐藏态零定时开销）。已通过本机实测、`node --check` 与 `py_compile` 检查。
 
+`0.3.86` 修复三项 HUD 注入与边界问题：`antigravity_hud.js` 重注时先断开旧 `MutationObserver` 避免残留旧闭包；`renderHud` 先校验用量与当前对话路由再执行 DOM/布局查询，消除隐藏态多余回流；`antigravity_i18n.py` 复用已有 CDP 端口启动超时时统一返回 `ok: false`。已通过 `node --check`、`py_compile` 与本机实测验证。
+
 小部件在左下角以相同的格式显示 Codex 和 Antigravity 的会话标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。Token 数使用 K、M、B 缩写，缺少数据的指标显示 `—`。
 
 面板可见、应用窗口已打开且开启对应账户的自动刷新时，小部件只读查询本机数据。已有统计时默认每两秒检查一次，可在「账户刷新」分别调为 2–60 秒。会话记录有变化时才重新解析。无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。

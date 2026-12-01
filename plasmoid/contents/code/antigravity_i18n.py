@@ -280,7 +280,8 @@ def launch_with_cdp(lang, port):
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
         applied = wait_and_apply(existing_port, lang, timeout=5.0)
-        return {"ok": True, "lang": lang, "port": existing_port, "targets": applied}
+        return {"ok": applied > 0, "lang": lang, "port": existing_port, "targets": applied,
+                **({} if applied > 0 else {"error": "no_targets"})}
     if running:
         subprocess.Popen(["/usr/bin/kstart", "--application", "antigravity"],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

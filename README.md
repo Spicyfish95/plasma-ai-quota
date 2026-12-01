@@ -57,6 +57,8 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 `0.3.81` 优化 HUD 推送与渲染性能并修复空会话同步：`antigravity_i18n.py` 将注入探测与 HUD 更新合并为单次 WebSocket 连接和单条 CDP 调用（实测端到端 98.5 ms）；`antigravity_hud.js` 改为仅在鼠标移入或弹窗已显示时惰性构建详情 DOM，且仅在模式变化时写入容器样式；会话用量变为 `null` 时同步清空 Antigravity 工具栏 HUD。已通过本机实测、`node --check`、`py_compile` 与 `qmllint` 检查。
 
+`0.3.82` 修复两项运行时回退与卸载问题：Antigravity `RetrieveUserQuotaSummary(forceRefresh: true)` 超时由 1.75 s 放宽至 5 s，超时后先回退读取 `forceRefresh: false` 的缓存分组额度（5h/周），避免网络稍慢时退化成逐模型列表；`antigravity_hud.js` 新增轻量挂载自愈观察器，切换深浅色主题或对话导致工具栏重建后 120 ms 内自动重挂会话 HUD。已完成单元测试、`node --check` 与本机实测验证。
+
 小部件在左下角以相同的格式显示 Codex 和 Antigravity 的会话标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。Token 数使用 K、M、B 缩写，缺少数据的指标显示 `—`。
 
 面板可见、应用窗口已打开且开启对应账户的自动刷新时，小部件只读查询本机数据。已有统计时默认每两秒检查一次，可在「账户刷新」分别调为 2–60 秒。会话记录有变化时才重新解析。无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。

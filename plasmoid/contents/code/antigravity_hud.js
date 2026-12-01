@@ -257,6 +257,25 @@
         });
     }
 
+    if (!window.__agyQuotaHudObserver && window === window.top && document.body) {
+        let remountTimer = 0;
+        const hudObserver = new MutationObserver(() => {
+            if (remountTimer || !window.__agyQuotaLastUsage)
+                return;
+            const current = document.getElementById(HUD_ID);
+            if (current && current.isConnected)
+                return;
+            remountTimer = setTimeout(() => {
+                remountTimer = 0;
+                if (window.__agyQuotaLastUsage && !document.getElementById(HUD_ID)?.isConnected
+                    && typeof window.__agyQuotaUpdateHud === "function")
+                    window.__agyQuotaUpdateHud(window.__agyQuotaLastUsage);
+            }, 120);
+        });
+        hudObserver.observe(document.body, { childList: true, subtree: true });
+        window.__agyQuotaHudObserver = hudObserver;
+    }
+
     if (typeof window.__antigravityZhSetLang === "function" && !window.__antigravityZhSetLang.__agyHudWrapped) {
         const originalSetLang = window.__antigravityZhSetLang;
         const wrappedSetLang = function (lang) {

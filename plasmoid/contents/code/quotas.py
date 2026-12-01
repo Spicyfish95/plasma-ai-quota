@@ -391,9 +391,9 @@ def antigravity_usage():
         headers = {"Content-Type": "application/json", "Connect-Protocol-Version": "1"}
         if token:
             headers["X-Codeium-Csrf-Token"] = token
-        def read(method, body):
+        def read(method, body, limit=1.75):
             return request_json(base + method, headers, body=json.dumps(body).encode(), local=True,
-                                timeout=min(1.75, max(0.1, deadline - time.monotonic())))
+                                timeout=min(limit, max(0.1, deadline - time.monotonic())))
 
         if time.monotonic() >= deadline:
             break
@@ -408,14 +408,17 @@ def antigravity_usage():
         if not user or not (get(user, "email") or get(user, "planStatus", "planInfo", "planName")
                             or get(user, "userTier", "id") or get(user, "userTier", "name") or model_rows):
             continue
-        for method, body in (("RetrieveUserQuotaSummary", {"forceRefresh": True}),
-                             ("GetCommandModelConfigs", metadata)):
+        for method, body, limit in (("RetrieveUserQuotaSummary", {"forceRefresh": True}, 5.0),
+                                    ("RetrieveUserQuotaSummary", {"forceRefresh": False}, 2.0),
+                                    ("GetCommandModelConfigs", metadata, 2.0)):
             try:
-                rows = antigravity_rows(read(method, body))
+                rows = antigravity_rows(read(method, body, limit))
             except QuotaError:
                 rows = []
-            if rows or model_rows:
-                return rows or model_rows
+            if rows:
+                return rows
+        if model_rows:
+            return model_rows
         raise QuotaError("no_quota")
     raise QuotaError("inactive" if reachable else "antigravity_unavailable")
 

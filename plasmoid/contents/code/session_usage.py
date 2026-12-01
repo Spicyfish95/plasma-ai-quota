@@ -188,7 +188,10 @@ def pick_session(candidates, read, known_revision, *, sqlite=False):
 
 def read_antigravity_usage(path):
     with open_readonly(path) as database:
-        return summarize(database)
+        usage = summarize(database)
+    if usage is not None:
+        usage["id"] = path.stem
+    return usage
 
 
 def antigravity_candidates(directory, rows):

@@ -172,6 +172,20 @@
             ).join("");
     }
 
+    function matchesCurrentConversation(usage) {
+        if (!usage)
+            return false;
+        const path = window.location.pathname || "";
+        if (appName() === "Codex")
+            return path !== "/" && !/\/new\/?$/i.test(path);
+        const match = path.match(/\/c\/([0-9a-f-]{36})/i);
+        if (!match)
+            return false;
+        if (usage.id && match[1].toLowerCase() !== String(usage.id).toLowerCase())
+            return false;
+        return true;
+    }
+
     function renderHud(usage) {
         if (window !== window.top || !document.body)
             return;
@@ -180,9 +194,9 @@
         const container = target.container;
         const inlineTarget = target.inline;
         const existing = document.getElementById(HUD_ID);
-        if (!usage || !container) {
+        if (!usage || !matchesCurrentConversation(usage) || !container) {
             const pop = document.getElementById(POPOVER_ID);
-            if (!usage) {
+            if (!usage || !matchesCurrentConversation(usage)) {
                 if (existing)
                     existing.remove();
                 if (pop)
@@ -325,16 +339,19 @@
 
     if (!window.__agyQuotaHudObserver && window === window.top && document.body) {
         let remountTimer = 0;
+        let lastHref = window.location.href;
         const hudObserver = new MutationObserver(() => {
             if (remountTimer || !window.__agyQuotaLastUsage)
                 return;
+            const hrefChanged = window.location.href !== lastHref;
+            const shouldShow = matchesCurrentConversation(window.__agyQuotaLastUsage);
             const current = document.getElementById(HUD_ID);
-            if (current && current.isConnected)
+            if (!hrefChanged && (shouldShow ? (current && current.isConnected) : !current))
                 return;
+            lastHref = window.location.href;
             remountTimer = setTimeout(() => {
                 remountTimer = 0;
-                if (window.__agyQuotaLastUsage && !document.getElementById(HUD_ID)?.isConnected
-                    && typeof window.__agyQuotaUpdateHud === "function")
+                if (window.__agyQuotaLastUsage && typeof window.__agyQuotaUpdateHud === "function")
                     window.__agyQuotaUpdateHud(window.__agyQuotaLastUsage);
             }, 120);
         });

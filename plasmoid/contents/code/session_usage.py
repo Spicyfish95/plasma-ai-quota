@@ -187,6 +187,15 @@ def read_antigravity_usage(path):
         return summarize(database)
 
 
+def antigravity_candidates(directory, rows):
+    for identity, title in rows:
+        try:
+            conversation = UUID(identity)
+        except (TypeError, ValueError):
+            continue
+        yield directory / "conversations" / f"{conversation}.db", (title or "").strip()
+
+
 def latest_session(directory, known_revision=None):
     with open_readonly(directory / "conversation_summaries.db") as database:
         candidates = database.execute(
@@ -194,8 +203,7 @@ def latest_session(directory, known_revision=None):
             "AND killed = 0 AND step_count > 0 ORDER BY not_fully_idle DESC, last_modified_time DESC LIMIT 20"
         ).fetchall()
     return pick_session(
-        ((directory / "conversations" / f"{UUID(identity)}.db", (title or "").strip())
-         for identity, title in candidates),
+        antigravity_candidates(directory, candidates),
         read_antigravity_usage, known_revision, sqlite=True,
     )
 
@@ -285,7 +293,7 @@ def codex_session(home, known_revision=None):
             f"ORDER BY {order} LIMIT 20"
         ).fetchall()
     return pick_session(
-        ((Path(path), (name or "").strip() or title.strip()) for path, title, name in candidates if path),
+        ((Path(path), (name or "").strip() or (title or "").strip()) for path, title, name in candidates if path),
         read_codex_usage, known_revision,
     )
 

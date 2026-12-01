@@ -542,6 +542,7 @@ PlasmoidItem {
         id: appLauncher
         readonly property string codexCommand: Backend.command(Qt.resolvedUrl("../code/launch_codex.py"), [])
         readonly property bool waitingForCodex: connectedSources.includes(codexCommand)
+        readonly property string launchErrorText: root.tr("Could not open the desktop app", "无法打开桌面应用")
         property string codexLaunchError: ""
         engine: "executable"
         onNewData: (source, data) => {
@@ -552,7 +553,9 @@ PlasmoidItem {
                 codexLaunchError = root.tr("Codex is still running in the background. Quit it from the system tray and try again.",
                     "Codex 仍在后台运行。请从系统托盘退出后重试。");
             else if (Number(data["exit code"]) !== 0)
-                root.globalError = root.tr("Could not open the desktop app", "无法打开桌面应用");
+                root.globalError = launchErrorText;
+            else if (root.globalError === launchErrorText)
+                root.globalError = "";
         }
     }
 

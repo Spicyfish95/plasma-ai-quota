@@ -20,6 +20,7 @@ ColumnLayout {
     property var selected: null
     property string pending: ""
     property string pendingAction: ""
+    property int requestCounter: 0
     property string notice: ""
     property bool loaded: false
     property string customAddress: ""
@@ -39,7 +40,10 @@ ColumnLayout {
         if (action !== "reveal")
             hideKey();
         pendingAction = action;
-        const args = action === "save" || action === "detect" || action === "reveal" ? ["start"] : [action, JSON.stringify(change || {})];
+        requestCounter++;
+        const args = action === "save" || action === "detect" || action === "reveal"
+            ? ["start", String(requestCounter)]
+            : [action, JSON.stringify(change || {}), String(requestCounter)];
         pending = Backend.command(Qt.resolvedUrl("../code/provider_settings.py"), args);
         runner.connectSource(pending);
     }

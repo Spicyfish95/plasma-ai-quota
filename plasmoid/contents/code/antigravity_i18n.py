@@ -33,7 +33,8 @@ def scan_app_processes(match_substr, binary_name):
         tokens = [token for token in raw.replace("\0", " ").split() if token]
         if not tokens or match_substr not in tokens[0].lower():
             continue
-        if Path(tokens[0]).name.lower() == binary_name:
+        if (Path(tokens[0]).name.lower() == binary_name
+                and not any(arg.startswith(("--type=", "--import=")) for arg in tokens[1:])):
             running = True
         match = re.search(r"--remote-debugging-port(?:=|\s+)(\d+)", raw)
         if match:

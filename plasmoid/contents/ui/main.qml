@@ -583,16 +583,6 @@ PlasmoidItem {
         }
     }
 
-    function toggleAntigravityLanguage() {
-        const next = antigravityLang === "zh" ? "en" : "zh";
-        settings.antigravityLanguage = next;
-        antigravityI18nError = "";
-        if (antigravityWindowOpen) {
-            antigravityI18n.cancel();
-            antigravityI18n.start(command("antigravity_i18n.py", ["set", next]));
-        }
-    }
-
     Plasma5Support.DataSource {
         id: appLauncher
         readonly property string codexCommand: Backend.command(Qt.resolvedUrl("../code/launch_codex.py"), [])
@@ -977,19 +967,6 @@ PlasmoidItem {
                     }
                     QuotaToolTip {
                         text: root.antigravityI18nError || parent.text
-                        visible: parent.hovered
-                    }
-                }
-                PlasmaComponents.ToolButton {
-                    visible: root.settings.antigravityLiveTranslate
-                    text: root.antigravityLang === "zh" ? "中" : "EN"
-                    font.bold: true
-                    enabled: !antigravityI18n.active
-                    onClicked: root.toggleAntigravityLanguage()
-                    QuotaToolTip {
-                        text: root.antigravityI18nError || (root.antigravityLang === "zh"
-                            ? root.tr("Antigravity UI: Chinese (click to switch to English)", "Antigravity 界面：中文（点击切换为英文）")
-                            : root.tr("Antigravity UI: English (click to switch to Chinese)", "Antigravity 界面：英文（点击切换为中文）"))
                         visible: parent.hovered
                     }
                 }

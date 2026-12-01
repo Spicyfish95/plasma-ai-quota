@@ -26,23 +26,19 @@ def scan_antigravity_processes():
         try:
             if process.stat().st_uid != os.getuid():
                 continue
-            arguments = (process / "cmdline").read_bytes().decode(errors="replace").split("\0")
+            raw = (process / "cmdline").read_bytes().decode(errors="replace")
         except OSError:
             continue
-        if not arguments or "antigravity" not in arguments[0].lower():
+        tokens = [token for token in raw.replace("\0", " ").split() if token]
+        if not tokens or "antigravity" not in tokens[0].lower():
             continue
-        binary = Path(arguments[0]).name.lower()
-        if binary == "antigravity":
+        if Path(tokens[0]).name.lower() == "antigravity":
             running = True
-        for index, arg in enumerate(arguments[1:], start=1):
-            if arg.startswith("--remote-debugging-port="):
-                port = arg.split("=", 1)[1]
-                if port.isdecimal() and 0 < int(port) <= 65535:
-                    return True, int(port)
-            elif arg == "--remote-debugging-port" and index + 1 < len(arguments):
-                port = arguments[index + 1]
-                if port.isdecimal() and 0 < int(port) <= 65535:
-                    return True, int(port)
+        match = re.search(r"--remote-debugging-port(?:=|\s+)(\d+)", raw)
+        if match:
+            port = int(match.group(1))
+            if 0 < port <= 65535:
+                return True, port
     return running, None
 
 
@@ -67,7 +63,11 @@ def is_target_page(target):
         return False
     return (
         "workbench" in url
-        or url.startswith(("vscode-file://", "vscode-webview://", "file://", "http://127.0.0.1", "http://localhost"))
+        or url.startswith((
+            "https://127.0.0.1", "https://localhost",
+            "http://127.0.0.1", "http://localhost",
+            "vscode-file://", "vscode-webview://", "file://",
+        ))
     )
 
 

@@ -444,8 +444,8 @@
         const pill = document.getElementById("agy-i18n-pill");
         if (!pill)
             return;
-        pill.textContent = currentLang === "zh" ? "中" : "EN";
-        pill.title = currentLang === "zh" ? "切换为英文 (Switch to English)" : "切换为中文 (Switch to Chinese)";
+        pill.textContent = currentLang === "zh" ? "中文" : "EN";
+        pill.title = currentLang === "zh" ? "点击切换为英文（可拖动）" : "Click to switch to Chinese (draggable)";
     }
 
     function mountPill() {
@@ -457,30 +457,37 @@
         Object.assign(pill.style, {
             position: "fixed",
             right: "14px",
-            bottom: "30px",
+            bottom: "14px",
             zIndex: "2147483647",
-            minWidth: "28px",
-            height: "24px",
-            padding: "0 7px",
-            borderRadius: "12px",
-            border: "1px solid rgba(128,128,128,0.35)",
-            background: "rgba(32,34,38,0.78)",
+            minWidth: "40px",
+            height: "26px",
+            padding: "0 9px",
+            borderRadius: "13px",
+            border: "1px solid rgba(255,255,255,0.18)",
+            background: "rgba(24,25,29,0.82)",
             color: "#f2f4f8",
-            fontSize: "11px",
+            fontSize: "12px",
             fontWeight: "600",
-            lineHeight: "22px",
-            cursor: "pointer",
-            backdropFilter: "blur(6px)",
+            lineHeight: "24px",
+            cursor: "grab",
+            backdropFilter: "blur(8px)",
             userSelect: "none",
-            boxShadow: "0 2px 6px rgba(0,0,0,0.22)",
+            boxShadow: "0 2px 8px rgba(0,0,0,0.32)",
+            touchAction: "none",
         });
+        function clampPos(left, top) {
+            const maxLeft = Math.max(4, window.innerWidth - (pill.offsetWidth || 44) - 4);
+            const maxTop = Math.max(4, window.innerHeight - (pill.offsetHeight || 28) - 4);
+            return { left: Math.max(4, Math.min(maxLeft, left)), top: Math.max(4, Math.min(maxTop, top)) };
+        }
         try {
             const pos = JSON.parse(localStorage.getItem(STORAGE_POS) || "null");
             if (pos && Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+                const clamped = clampPos(pos.left, pos.top);
                 pill.style.right = "auto";
                 pill.style.bottom = "auto";
-                pill.style.left = Math.max(4, Math.min(window.innerWidth - 36, pos.left)) + "px";
-                pill.style.top = Math.max(4, Math.min(window.innerHeight - 28, pos.top)) + "px";
+                pill.style.left = clamped.left + "px";
+                pill.style.top = clamped.top + "px";
             }
         } catch (e) {}
 
@@ -498,6 +505,7 @@
             startY = e.clientY;
             origLeft = rect.left;
             origTop = rect.top;
+            pill.style.cursor = "grabbing";
             pill.setPointerCapture(e.pointerId);
         });
         pill.addEventListener("pointermove", (e) => {
@@ -508,15 +516,17 @@
             if (!moved && dx * dx + dy * dy < 16)
                 return;
             moved = true;
+            const clamped = clampPos(origLeft + dx, origTop + dy);
             pill.style.right = "auto";
             pill.style.bottom = "auto";
-            pill.style.left = Math.max(4, Math.min(window.innerWidth - pill.offsetWidth - 4, origLeft + dx)) + "px";
-            pill.style.top = Math.max(4, Math.min(window.innerHeight - pill.offsetHeight - 4, origTop + dy)) + "px";
+            pill.style.left = clamped.left + "px";
+            pill.style.top = clamped.top + "px";
         });
         pill.addEventListener("pointerup", (e) => {
             if (!dragging)
                 return;
             dragging = false;
+            pill.style.cursor = "grab";
             if (moved) {
                 try {
                     const rect = pill.getBoundingClientRect();
@@ -525,6 +535,14 @@
                 return;
             }
             setLang(currentLang === "zh" ? "en" : "zh");
+        });
+        window.addEventListener("resize", () => {
+            if (pill.style.left && pill.style.left !== "auto") {
+                const rect = pill.getBoundingClientRect();
+                const clamped = clampPos(rect.left, rect.top);
+                pill.style.left = clamped.left + "px";
+                pill.style.top = clamped.top + "px";
+            }
         });
 
         document.body.appendChild(pill);

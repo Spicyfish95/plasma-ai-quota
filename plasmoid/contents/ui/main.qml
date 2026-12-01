@@ -433,8 +433,12 @@ PlasmoidItem {
     onAntigravityWindowOpenChanged: {
         antigravityRetryIndex = 0;
         antigravityStarting = antigravityWindowOpen;
-        if (!antigravityWindowOpen)
+        if (!antigravityWindowOpen) {
             antigravityI18nError = "";
+            antigravityHudSync.cancel();
+        } else if (settings.antigravityLiveTranslate && !antigravityI18n.active && !antigravityHudSync.active) {
+            antigravityHudSync.start(command("antigravity_i18n.py", ["ensure", antigravityLang]));
+        }
         updateWindowProvider("antigravity", antigravityWindowOpen);
     }
 
@@ -562,6 +566,18 @@ PlasmoidItem {
     readonly property string antigravityLang: settings.antigravityLanguage === "en" ? "en" : "zh"
 
     ExecutableRequest {
+        id: antigravityHudSync
+        timeout: 12000
+    }
+
+    function pushAntigravityHud(usage) {
+        if (!antigravityWindowOpen || !settings.antigravityLiveTranslate || antigravityI18n.active || antigravityHudSync.active)
+            return;
+        const args = usage ? ["hud", antigravityLang, "--usage", JSON.stringify(usage)] : ["ensure", antigravityLang];
+        antigravityHudSync.start(command("antigravity_i18n.py", args));
+    }
+
+    ExecutableRequest {
         id: antigravityI18n
         timeout: 18000
         onCompleted: result => {
@@ -642,8 +658,11 @@ PlasmoidItem {
         if (revision !== sessionRevisions[id])
             sessionRevisions = Object.assign({}, sessionRevisions, {[id]: revision});
         const usage = result?.usage ?? null;
-        if (JSON.stringify(usage) !== JSON.stringify(sessionUsages[id]))
+        if (JSON.stringify(usage) !== JSON.stringify(sessionUsages[id])) {
             sessionUsages = Object.assign({}, sessionUsages, {[id]: usage});
+            if (id === "antigravity" && usage)
+                pushAntigravityHud(usage);
+        }
     }
 
     function clearSessionUsage(id) {
@@ -727,8 +746,8 @@ PlasmoidItem {
                 parts.push(usage.steps + root.tr(" steps", " 步"));
             return parts.join(" ");
         }
-        readonly property string summaryLine: (progressText ? progressText + " · " : "")
-            + rateText + " · " + totalText + " · " + root.tr("Cache ", "缓存命中 ") + cacheText
+        readonly property string leftMetricText: (progressText ? progressText + " · " : "") + rateText
+        readonly property string rightMetricText: totalText + " · " + root.tr("Cache ", "缓存命中 ") + cacheText
         readonly property var detailRows: usage ? [
             ...(progressText ? [[root.tr("Progress", "对话进度"), progressText]] : []),
             [root.tr("Context", "上下文"), contextText + " tok"],
@@ -769,30 +788,74 @@ PlasmoidItem {
                 Layout.minimumWidth: 0
                 spacing: Kirigami.Units.smallSpacing
 
+                Kirigami.Icon {
+                    source: "chronometer"
+                    Layout.preferredWidth: 13
+                    Layout.preferredHeight: 13
+                    color: root.panelForeground
+                    isMask: true
+                    opacity: 0.78
+                }
+                PlasmaComponents.Label {
+                    text: badge.leftMetricText
+                    color: root.panelForeground
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    elide: Text.ElideRight
+                    Layout.minimumWidth: 0
+                }
+
+                Kirigami.Icon {
+                    Layout.leftMargin: Kirigami.Units.smallSpacing / 2
+                    source: "server-database"
+                    Layout.preferredWidth: 13
+                    Layout.preferredHeight: 13
+                    color: root.panelForeground
+                    isMask: true
+                    opacity: 0.78
+                }
                 PlasmaComponents.Label {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: badge.summaryLine
+                    text: badge.rightMetricText
                     color: root.panelForeground
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
                     elide: Text.ElideRight
                 }
 
-                Rectangle {
-                    id: contextTrack
+                Canvas {
+                    id: contextRing
                     visible: badge.hasCapacity
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
-                    Layout.preferredHeight: Math.max(4, Kirigami.Units.smallSpacing)
-                    radius: height / 2
-                    color: Qt.alpha(root.panelForeground, 0.16)
+                    Layout.preferredWidth: 15
+                    Layout.preferredHeight: 15
+                    property real progress: Math.max(0, Math.min(1, badge.contextFraction))
+                    property color ringColor: root.progressColor
+                    property color trackColor: Qt.alpha(root.panelForeground, 0.22)
 
-                    Rectangle {
-                        width: contextTrack.width * Math.min(1, badge.contextFraction)
-                        height: contextTrack.height
-                        radius: height / 2
-                        color: root.progressColor
-                        Behavior on width {
-                            NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic }
+                    Behavior on progress {
+                        NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic }
+                    }
+                    onProgressChanged: requestPaint()
+                    onRingColorChanged: requestPaint()
+                    onTrackColorChanged: requestPaint()
+                    onAvailableChanged: if (available) requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        const cx = width / 2;
+                        const cy = height / 2;
+                        const r = Math.min(width, height) / 2 - 2;
+                        ctx.lineWidth = 2.2;
+                        ctx.lineCap = "round";
+                        ctx.strokeStyle = trackColor;
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+                        ctx.stroke();
+                        if (progress > 0) {
+                            ctx.strokeStyle = ringColor;
+                            ctx.beginPath();
+                            ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * progress);
+                            ctx.stroke();
                         }
                     }
                 }

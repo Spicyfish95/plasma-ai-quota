@@ -16,6 +16,7 @@ import urllib.request
 
 DEFAULT_CDP_PORT = 19222
 OVERLAY_PATH = Path(__file__).resolve().with_name("antigravity_overlay.js")
+HUD_PATH = Path(__file__).resolve().with_name("antigravity_hud.js")
 
 
 def scan_antigravity_processes():
@@ -165,13 +166,16 @@ def cdp_eval(ws_url, expressions, timeout=5.0):
             raise OSError("Invalid WebSocket accept")
         leftover = bytearray(trailing)
 
+        results = []
         for req_id, (method, params) in enumerate(expressions, start=1):
             _ws_send_text(sock, json.dumps({"id": req_id, "method": method, "params": params}))
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
                 message = json.loads(_ws_recv_text(sock, leftover))
                 if message.get("id") == req_id:
+                    results.append(message.get("result"))
                     break
+        return results
 
 
 def load_extra_dict():
@@ -186,6 +190,7 @@ def load_extra_dict():
 
 def build_script(lang, *, force_lang=False):
     overlay = OVERLAY_PATH.read_text(encoding="utf-8")
+    hud = HUD_PATH.read_text(encoding="utf-8")
     custom_pairs = [[key, value] for key, value in load_extra_dict().items()
                     if isinstance(key, str) and isinstance(value, str) and key.strip()]
     prelude = (
@@ -202,22 +207,46 @@ def build_script(lang, *, force_lang=False):
         f"\nif (typeof window.__antigravityZhSetLang === 'function') window.__antigravityZhSetLang({json.dumps(lang)});\n"
         if force_lang else ""
     )
-    return prelude + overlay + postlude
+    return prelude + overlay + "\n" + hud + postlude
 
 
-def apply_language(port, lang, *, force_lang=False):
+def is_injected(ws_url):
+    responses = cdp_eval(ws_url, [
+        ("Runtime.evaluate", {
+            "expression": "Boolean(window.__antigravityZhPatchInstalled && window.__agyQuotaUpdateHud)",
+            "returnByValue": True,
+        }),
+    ], timeout=2.0)
+    return bool(responses and isinstance(responses[0], dict)
+                and responses[0].get("result", {}).get("value") is True)
+
+
+def apply_language(port, lang, *, force_lang=False, only_if_missing=False, usage=None):
     targets = [target for target in list_targets(port) if is_target_page(target)]
     if not targets:
         return 0
-    script = build_script(lang, force_lang=force_lang)
+    script = None
+    hud_expr = (f"if (typeof window.__agyQuotaUpdateHud === 'function') window.__agyQuotaUpdateHud({json.dumps(usage, ensure_ascii=False)});"
+                if usage is not None else None)
     applied = 0
     for target in targets:
         ws_url = target["webSocketDebuggerUrl"]
         try:
-            cdp_eval(ws_url, [
+            already = only_if_missing and is_injected(ws_url)
+            if already:
+                if hud_expr:
+                    cdp_eval(ws_url, [("Runtime.evaluate", {"expression": hud_expr, "silent": True})], timeout=2.0)
+                applied += 1
+                continue
+            if script is None:
+                script = build_script(lang, force_lang=force_lang)
+            commands = [
                 ("Page.addScriptToEvaluateOnNewDocument", {"source": script}),
                 ("Runtime.evaluate", {"expression": script, "silent": True}),
-            ])
+            ]
+            if hud_expr:
+                commands.append(("Runtime.evaluate", {"expression": hud_expr, "silent": True}))
+            cdp_eval(ws_url, commands)
             applied += 1
         except (OSError, ValueError):
             continue
@@ -266,9 +295,10 @@ def launch_with_cdp(lang, port):
 
 def main():
     parser = argparse.ArgumentParser(description="Launch Antigravity with live EN/ZH UI switching")
-    parser.add_argument("action", choices=("launch", "set"))
+    parser.add_argument("action", choices=("launch", "set", "ensure", "hud"))
     parser.add_argument("lang", choices=("zh", "en"))
     parser.add_argument("--port", type=int, default=DEFAULT_CDP_PORT)
+    parser.add_argument("--usage", help="JSON session usage payload for in-app HUD")
     parser.add_argument("--request-id", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
@@ -279,8 +309,17 @@ def main():
             port = find_cdp_port()
             if port is None:
                 result = {"ok": False, "error": "no_cdp"}
-            else:
+            elif args.action == "set":
                 applied = apply_language(port, args.lang, force_lang=True)
+                result = {"ok": applied > 0, "lang": args.lang, "port": port, "targets": applied,
+                          **({} if applied > 0 else {"error": "no_targets"})}
+            elif args.action == "ensure":
+                applied = apply_language(port, args.lang, only_if_missing=True)
+                result = {"ok": applied > 0, "lang": args.lang, "port": port, "targets": applied,
+                          **({} if applied > 0 else {"error": "no_targets"})}
+            else:
+                usage = json.loads(args.usage) if args.usage else None
+                applied = apply_language(port, args.lang, only_if_missing=True, usage=usage)
                 result = {"ok": applied > 0, "lang": args.lang, "port": port, "targets": applied,
                           **({} if applied > 0 else {"error": "no_targets"})}
     except (OSError, ValueError, urllib.error.URLError):

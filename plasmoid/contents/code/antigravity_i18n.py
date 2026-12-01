@@ -320,7 +320,7 @@ def apply_codex_hud(port, usage):
     for target in targets:
         ws_url = target["webSocketDebuggerUrl"]
         try:
-            fast = ("(() => { if (window.__agyQuotaCodexStatusRow !== 'centered' || "
+            fast = ("(() => { if (window.__agyQuotaCodexStatusRow !== 'centered-v2' || "
                     "typeof window.__agyQuotaUpdateHud !== 'function') return false; "
                     f"{hud_expr} return true; }})()")
             responses = cdp_eval(ws_url, [

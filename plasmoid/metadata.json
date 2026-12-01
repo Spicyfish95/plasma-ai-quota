@@ -8,7 +8,7 @@
         "Description[zh_CN]": "查看 Codex、Antigravity 和 API 服务商的额度",
         "Category": "System Information",
         "Icon": "view-statistics",
-        "Version": "0.3.92"
+        "Version": "0.3.93"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
 }

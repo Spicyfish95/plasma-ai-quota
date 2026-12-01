@@ -21,6 +21,8 @@ ColumnLayout {
     property string pending: ""
     property string pendingAction: ""
     property int requestCounter: 0
+    readonly property string requestPrefix: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)
+    property var activeXhr: null
     property string notice: ""
     property bool loaded: false
     property string customAddress: ""
@@ -40,10 +42,10 @@ ColumnLayout {
         if (action !== "reveal")
             hideKey();
         pendingAction = action;
-        requestCounter++;
+        const requestId = requestPrefix + "-" + (++requestCounter);
         const args = action === "save" || action === "detect" || action === "reveal"
-            ? ["start", String(requestCounter)]
-            : [action, JSON.stringify(change || {}), String(requestCounter)];
+            ? ["start", requestId]
+            : [action, JSON.stringify(change || {}), requestId];
         pending = Backend.command(Qt.resolvedUrl("../code/provider_settings.py"), args);
         runner.connectSource(pending);
     }
@@ -109,9 +111,11 @@ ColumnLayout {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "http://127.0.0.1:" + connection.port + "/" + connection.token);
         xhr.setRequestHeader("Content-Type", "application/json");
+        activeXhr = xhr;
         xhr.onreadystatechange = function () {
-            if (xhr.readyState !== XMLHttpRequest.DONE || page.pendingAction !== action)
+            if (xhr.readyState !== XMLHttpRequest.DONE || page.activeXhr !== xhr)
                 return;
+            page.activeXhr = null;
             try {
                 if (xhr.status !== 200)
                     throw new Error();
@@ -139,6 +143,14 @@ ColumnLayout {
             action: action,
             change: change
         }));
+    }
+
+    function cancelDraft() {
+        const xhr = activeXhr;
+        if (xhr) {
+            activeXhr = null;
+            xhr.abort();
+        }
     }
 
     function handleResult(result, action) {
@@ -192,15 +204,18 @@ ColumnLayout {
     }
 
     Component.onCompleted: request("list")
+    Component.onDestruction: cancelDraft()
 
     Timer {
         id: watchdog
         interval: 24000
         running: page.pendingAction.length > 0
         onTriggered: {
+            page.cancelDraft();
             if (page.pending) {
-                runner.disconnectSource(page.pending);
+                const source = page.pending;
                 page.pending = "";
+                runner.disconnectSource(source);
             }
             page.handleResult({
                 error: "local_error"
@@ -223,6 +238,7 @@ ColumnLayout {
                 else
                     page.handleResult(result, page.pendingAction);
             } catch (error) {
+                page.cancelDraft();
                 page.handleResult({
                     error: "local_error"
                 }, page.pendingAction);

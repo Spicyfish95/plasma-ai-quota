@@ -110,6 +110,9 @@ PlasmoidItem {
     property var sessionUsages: ({codex: null, antigravity: null})
     property var sessionRevisions: ({codex: "", antigravity: ""})
     property var sessionIdleCounts: ({codex: 0, antigravity: 0})
+    readonly property bool sessionBarVisible: settings.showSessionBar
+        && (preferredRepresentation === fullRepresentation || expanded)
+        && (fullRepresentationItem?.visible ?? false)
     property double resetClock: Date.now()
     property bool codexWindowOpen: false
     property bool antigravityWindowOpen: false
@@ -424,8 +427,10 @@ PlasmoidItem {
     onCodexWindowOpenChanged: {
         if (codexWindowOpen)
             appLauncher.codexLaunchError = "";
-        else
+        else {
+            codexHudSync.pendingUsage = null;
             codexHudSync.cancel();
+        }
         updateWindowProvider("codex", codexWindowOpen);
     }
     onAntigravitySignedInChanged: {
@@ -437,6 +442,7 @@ PlasmoidItem {
         antigravityStarting = antigravityWindowOpen;
         if (!antigravityWindowOpen) {
             antigravityI18nError = "";
+            antigravityHudSync.pendingUsage = null;
             antigravityHudSync.cancel();
         } else if (settings.antigravityLiveTranslate && !antigravityI18n.active && !antigravityHudSync.active) {
             antigravityHudSync.start(command("antigravity_i18n.py", ["ensure", antigravityLang]));
@@ -487,6 +493,7 @@ PlasmoidItem {
         function onAntigravityShowHudChanged() {
             if (!root.antigravityWindowOpen || !root.settings.antigravityLiveTranslate)
                 return;
+            antigravityHudSync.pendingUsage = null;
             antigravityHudSync.cancel();
             if (root.settings.antigravityShowHud) {
                 if (root.sessionUsages.antigravity)
@@ -498,6 +505,7 @@ PlasmoidItem {
         function onCodexShowHudChanged() {
             if (!root.codexWindowOpen)
                 return;
+            codexHudSync.pendingUsage = null;
             codexHudSync.cancel();
             if (root.settings.codexShowHud) {
                 if (root.sessionUsages.codex)
@@ -762,6 +770,20 @@ PlasmoidItem {
                 root.sessionRequest(providerId).cancel();
         }
         onTriggered: if (running) root.readSessionUsage(poller.providerId)
+    }
+
+    SessionPoller {
+        providerId: "antigravity"
+        seconds: root.settings.antigravitySessionSeconds
+        running: root.antigravitySignedIn && root.refreshMinutes("antigravity") > 0
+            && (root.sessionBarVisible || (root.settings.antigravityLiveTranslate && root.settings.antigravityShowHud))
+    }
+
+    SessionPoller {
+        providerId: "codex"
+        seconds: root.settings.codexSessionSeconds
+        running: root.codexWindowOpen && root.refreshMinutes("codex") > 0
+            && (root.sessionBarVisible || root.settings.codexShowHud)
     }
 
     component CardSurface: Kirigami.ShadowedRectangle {
@@ -1056,21 +1078,6 @@ PlasmoidItem {
         Timer {
             id: resetTextTimer
             onTriggered: panel.scheduleResetText()
-        }
-
-        SessionPoller {
-            providerId: "antigravity"
-            seconds: root.settings.antigravitySessionSeconds
-            running: panel.visible
-                && (root.settings.showSessionBar || (root.settings.antigravityLiveTranslate && root.settings.antigravityShowHud))
-                && root.antigravitySignedIn && root.refreshMinutes("antigravity") > 0
-        }
-
-        SessionPoller {
-            providerId: "codex"
-            seconds: root.settings.codexSessionSeconds
-            running: panel.visible && (root.settings.showSessionBar || root.settings.codexShowHud)
-                && root.codexWindowOpen && root.refreshMinutes("codex") > 0
         }
 
         ColumnLayout {

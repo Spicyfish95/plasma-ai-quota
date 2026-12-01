@@ -109,6 +109,7 @@ PlasmoidItem {
     property string globalError: ""
     property var sessionUsages: ({codex: null, antigravity: null})
     property var sessionRevisions: ({codex: "", antigravity: ""})
+    property string codexCursor: ""
     property var sessionIdleCounts: ({codex: 0, antigravity: 0})
     readonly property bool sessionBarVisible: settings.showSessionBar
         && (preferredRepresentation === fullRepresentation || expanded)
@@ -716,7 +717,10 @@ PlasmoidItem {
         const request = sessionRequest(id);
         if (request.active || !providerIsOpen(id) || (id === "antigravity" && !antigravitySignedIn))
             return;
-        request.start(command("session_usage.py", [id, "--poll", sessionRevisions[id]]));
+        const args = [id, "--poll", sessionRevisions[id]];
+        if (id === "codex" && codexCursor)
+            args.push("--cursor", codexCursor);
+        request.start(command("session_usage.py", args));
     }
 
     function applySession(id, result) {
@@ -730,6 +734,8 @@ PlasmoidItem {
         }
         if (sessionIdleCounts[id] !== 0)
             sessionIdleCounts = Object.assign({}, sessionIdleCounts, {[id]: 0});
+        if (id === "codex" && result)
+            codexCursor = result.cursor || "";
         const revision = result?.revision || "";
         if (revision !== sessionRevisions[id])
             sessionRevisions = Object.assign({}, sessionRevisions, {[id]: revision});
@@ -745,6 +751,8 @@ PlasmoidItem {
 
     function clearSessionUsage(id) {
         sessionRequest(id).cancel();
+        if (id === "codex")
+            codexCursor = "";
         if (sessionIdleCounts[id] !== 0)
             sessionIdleCounts = Object.assign({}, sessionIdleCounts, {[id]: 0});
         if (sessionRevisions[id])

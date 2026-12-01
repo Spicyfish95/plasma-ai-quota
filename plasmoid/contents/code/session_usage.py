@@ -190,7 +190,7 @@ def pick_session(candidates, read, known_revision, *, sqlite=False):
             retry = True
             continue
         if usage is not None:
-            usage["title"] = title
+            usage = dict(usage, title=title)
             return usage if known_revision is None else {"revision": "" if retry else revision, "usage": usage}
     return None if known_revision is None else {"revision": "" if retry else empty_revision, "usage": None}
 
@@ -224,16 +224,39 @@ def latest_session(directory, known_revision=None):
     )
 
 
-def codex_rollout_usage(stream):
+def codex_token_usage(info):
+    total = info["total_token_usage"]
+    last = info["last_token_usage"]
+    input_tokens = count(total.get("input_tokens"))
+    output_tokens = count(total.get("output_tokens"))
+    cached = total.get("cached_input_tokens")
+    written = total.get("cache_write_input_tokens")
+    cache_read = min(input_tokens, count(cached))
+    cache_write = min(input_tokens - cache_read, count(written))
+    return {"context": count(last.get("input_tokens")) + count(last.get("output_tokens")),
+            "capacity": count(info.get("model_context_window")), "estimatedCapacity": False,
+            "total": input_tokens + output_tokens, "rawInput": input_tokens - cache_read - cache_write,
+            "cacheRead": cache_read if cached is not None else None,
+            "cacheWrite": cache_write if written is not None else None, "output": output_tokens,
+            "cacheHit": cache_read / input_tokens if input_tokens and cached is not None else None}
+
+
+def codex_rollout_usage(stream, state=None):
+    saved = state or {}
+    reading = saved.get("usage") or {}
+    previous_output = reading.get("output")
+    turns = reading.get("turns", 0)
+    steps = reading.get("steps", 0)
+    rate = reading.get("rate")
+    turn = saved.get("turn")
+    turn_output = saved.get("turnOutput", 0)
     info = None
-    previous_output = None
-    turn = None
-    turn_output = 0
-    turns = 0
-    steps = 0
-    rate = None
     for line in stream:
-        if not any(event in line for event in (b'"token_count"', b'"task_started"', b'"task_complete"')):
+        if state is not None and not line.endswith(b"\n"):
+            # The writer may still be appending this record.
+            stream.seek(-len(line), os.SEEK_CUR)
+            break
+        if b'"token_count"' not in line and b'"task_started"' not in line and b'"task_complete"' not in line:
             continue
         try:
             event = json.loads(line)
@@ -257,7 +280,9 @@ def codex_rollout_usage(stream):
                 rate = turn_output * 1000 / elapsed
             turn = None
         elif kind == "token_count":
-            usage = payload.get("info") or {}
+            usage = payload.get("info")
+            if not isinstance(usage, dict):
+                continue
             total = usage.get("total_token_usage")
             last = usage.get("last_token_usage")
             if not isinstance(total, dict) or not isinstance(last, dict):
@@ -269,41 +294,42 @@ def codex_rollout_usage(stream):
                 turn_output += (output - previous_output if previous_output is not None and output >= previous_output
                                 else count(last.get("output_tokens")))
             previous_output = output
-    if info is None:
+    if info is not None:
+        reading = codex_token_usage(info)
+    if not reading:
         return None
-
-    total = info["total_token_usage"]
-    last = info["last_token_usage"]
-    input_tokens = count(total.get("input_tokens"))
-    output_tokens = count(total.get("output_tokens"))
-    cached = total.get("cached_input_tokens")
-    written = total.get("cache_write_input_tokens")
-    cache_read = min(input_tokens, count(cached))
-    cache_write = min(input_tokens - cache_read, count(written))
-    return {"context": count(last.get("input_tokens")) + count(last.get("output_tokens")),
-            "capacity": count(info.get("model_context_window")), "estimatedCapacity": False,
-            "turns": turns, "steps": steps,
-            "total": input_tokens + output_tokens, "rawInput": input_tokens - cache_read - cache_write,
-            "cacheRead": cache_read if cached is not None else None,
-            "cacheWrite": cache_write if written is not None else None, "output": output_tokens,
-            "cacheHit": cache_read / input_tokens if input_tokens and cached is not None else None,
-            "rate": rate, "estimatedRate": rate is not None}
+    reading = dict(reading, turns=turns, steps=steps, rate=rate, estimatedRate=rate is not None)
+    if state is not None:
+        state.update(usage=reading, turn=turn, turnOutput=turn_output)
+    return reading
 
 
-def read_codex_usage(path):
+def cursor_boundary(stream, offset):
+    start = max(0, offset - 64)
+    stream.seek(start)
+    return blake2s(stream.read(offset - start), digest_size=12).hexdigest()
+
+
+def read_codex_usage(path, cursor=None):
     with path.open("rb") as stream:
-        offset = max(0, stream.seek(0, os.SEEK_END) - 4 * 1024 * 1024)
-        stream.seek(max(0, offset - 1))
-        if offset:
-            stream.readline()
-        result = codex_rollout_usage(stream)
-        if result is None and offset:
+        if cursor is None:
+            return codex_rollout_usage(stream)
+        stat = os.fstat(stream.fileno())
+        identity = f"{stat.st_dev}:{stat.st_ino}"
+        offset = cursor.get("offset", 0)
+        if not (cursor.get("file") == identity and 0 < offset <= stat.st_size
+                and (stat.st_size > cursor["size"] or stat.st_mtime_ns == cursor["mtime"])
+                and cursor_boundary(stream, offset) == cursor["boundary"]):
             stream.seek(0)
-            result = codex_rollout_usage(stream)
+            cursor.clear()
+        result = codex_rollout_usage(stream, cursor)
+        offset = stream.tell()
+        cursor.update(file=identity, offset=offset, size=stat.st_size, mtime=stat.st_mtime_ns,
+                      boundary=cursor_boundary(stream, offset))
         return result
 
 
-def codex_session(home, known_revision=None):
+def codex_session(home, known_revision=None, cursor=None):
     with open_readonly(home / "state_5.sqlite") as database:
         columns = {column[1] for column in database.execute("PRAGMA table_info(threads)")}
         name_column = "name" if "name" in columns else "NULL"
@@ -313,10 +339,21 @@ def codex_session(home, known_revision=None):
             """AND source NOT LIKE '%"subagent"%' """
             f"ORDER BY {order} LIMIT 20"
         ).fetchall()
-    return pick_session(
+    next_cursor = {}
+
+    def read(path):
+        # A newer empty candidate must not discard the selected session's cursor.
+        next_cursor.clear()
+        next_cursor.update(cursor or {})
+        return read_codex_usage(path, next_cursor)
+
+    result = pick_session(
         ((Path(path), (name or "").strip() or (title or "").strip()) for path, title, name in candidates if path),
-        read_codex_usage, known_revision,
+        read if known_revision is not None else read_codex_usage, known_revision,
     )
+    if known_revision is not None and result.get("usage"):
+        result["cursor"] = json.dumps(next_cursor, separators=(",", ":"))
+    return result
 
 
 if __name__ == "__main__":
@@ -325,11 +362,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Read local AI session statistics")
     parser.add_argument("provider", nargs="?", choices=("codex", "antigravity"), default="antigravity")
     parser.add_argument("--poll", help=argparse.SUPPRESS)
+    parser.add_argument("--cursor", help=argparse.SUPPRESS)
     parser.add_argument("--request-id", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     try:
-        result = (codex_session(Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser(), args.poll)
+        result = (codex_session(Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser(),
+                                args.poll, json.loads(args.cursor) if args.cursor else None)
                   if args.provider == "codex" else latest_session(Path.home() / ".gemini" / "antigravity", args.poll))
     except (OSError, ValueError, sqlite3.Error):
         result = None

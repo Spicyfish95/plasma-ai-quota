@@ -593,13 +593,12 @@ PlasmoidItem {
         if (!antigravityWindowOpen || !settings.antigravityLiveTranslate || !settings.antigravityShowHud)
             return;
         if (antigravityI18n.active || antigravityHudSync.active) {
-            if (usage)
-                antigravityHudSync.pendingUsage = usage;
+            antigravityHudSync.pendingUsage = usage ?? false;
             return;
         }
         antigravityHudSync.pendingUsage = null;
-        const args = usage ? ["hud", antigravityLang, "--usage", JSON.stringify(usage)] : ["ensure", antigravityLang];
-        antigravityHudSync.start(command("antigravity_i18n.py", args));
+        const payload = usage === false || usage === null ? "null" : JSON.stringify(usage);
+        antigravityHudSync.start(command("antigravity_i18n.py", ["hud", antigravityLang, "--usage", payload]));
     }
 
     ExecutableRequest {
@@ -690,7 +689,7 @@ PlasmoidItem {
         const usage = result?.usage ?? null;
         if (JSON.stringify(usage) !== JSON.stringify(sessionUsages[id])) {
             sessionUsages = Object.assign({}, sessionUsages, {[id]: usage});
-            if (id === "antigravity" && usage)
+            if (id === "antigravity")
                 pushAntigravityHud(usage);
         }
     }

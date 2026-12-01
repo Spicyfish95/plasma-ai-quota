@@ -210,12 +210,14 @@ def build_script(lang, *, force_lang=False):
     return prelude + overlay + "\n" + hud + postlude
 
 
-def is_injected(ws_url):
+def try_fast_sync(ws_url, hud_expr):
+    check = (
+        f"(() => {{ if (!window.__antigravityZhPatchInstalled || typeof window.__agyQuotaUpdateHud !== 'function') return false; {hud_expr} return true; }})()"
+        if hud_expr else
+        "Boolean(window.__antigravityZhPatchInstalled && window.__agyQuotaUpdateHud)"
+    )
     responses = cdp_eval(ws_url, [
-        ("Runtime.evaluate", {
-            "expression": "Boolean(window.__antigravityZhPatchInstalled && window.__agyQuotaUpdateHud)",
-            "returnByValue": True,
-        }),
+        ("Runtime.evaluate", {"expression": check, "returnByValue": True, "silent": True}),
     ], timeout=2.0)
     return bool(responses and isinstance(responses[0], dict)
                 and responses[0].get("result", {}).get("value") is True)
@@ -226,16 +228,13 @@ def apply_language(port, lang, *, force_lang=False, only_if_missing=False, send_
     if not targets:
         return 0
     script = None
-    hud_expr = (f"if (typeof window.__agyQuotaUpdateHud === 'function') window.__agyQuotaUpdateHud({json.dumps(usage, ensure_ascii=False)});"
+    hud_expr = (f"window.__agyQuotaUpdateHud({json.dumps(usage, ensure_ascii=False)});"
                 if send_hud else None)
     applied = 0
     for target in targets:
         ws_url = target["webSocketDebuggerUrl"]
         try:
-            already = only_if_missing and is_injected(ws_url)
-            if already:
-                if hud_expr:
-                    cdp_eval(ws_url, [("Runtime.evaluate", {"expression": hud_expr, "silent": True})], timeout=2.0)
+            if only_if_missing and try_fast_sync(ws_url, hud_expr):
                 applied += 1
                 continue
             if script is None:
@@ -245,7 +244,7 @@ def apply_language(port, lang, *, force_lang=False, only_if_missing=False, send_
                 ("Runtime.evaluate", {"expression": script, "silent": True}),
             ]
             if hud_expr:
-                commands.append(("Runtime.evaluate", {"expression": hud_expr, "silent": True}))
+                commands.append(("Runtime.evaluate", {"expression": f"if (typeof window.__agyQuotaUpdateHud === 'function') {hud_expr}", "silent": True}))
             cdp_eval(ws_url, commands)
             applied += 1
         except (OSError, ValueError):

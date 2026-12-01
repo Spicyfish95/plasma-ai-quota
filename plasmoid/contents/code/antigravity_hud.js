@@ -68,6 +68,47 @@
         pop.style.top = Math.round(top) + "px";
     }
 
+    function renderPopoverContent(pop, usage) {
+        if (!usage)
+            return;
+        const en = isEnglish();
+        const parts = [];
+        if (usage.turns > 0)
+            parts.push(usage.turns + (en ? " turns" : " 轮"));
+        if (usage.steps > 0)
+            parts.push(usage.steps + (en ? " steps" : " 步"));
+        const progressText = parts.join(" ");
+        const rate = usage.rate !== null && usage.rate !== undefined
+            ? (usage.estimatedRate ? "~" : "") + Number(usage.rate).toFixed(1) + " tok/s"
+            : "— tok/s";
+        const cache = usage.cacheHit !== null && usage.cacheHit !== undefined
+            ? Number((usage.cacheHit * 100).toFixed(1)) + "%"
+            : "—";
+        const hasCap = usage.capacity > 0;
+        const detailRows = [
+            ...(progressText ? [[en ? "Progress" : "对话进度", progressText]] : []),
+            [en ? "Context" : "上下文", compactTokens(usage.context) + " / " + (hasCap ? (usage.estimatedCapacity ? "~" : "") + compactTokens(usage.capacity) : "—") + " tok"],
+            [en ? "Output rate" : "输出速率", rate],
+            [en ? "Cache hit" : "缓存命中", cache],
+            [en ? "Total tokens" : "累计 Token", compactTokens(usage.total)],
+            [en ? "Uncached input" : "未缓存输入", compactTokens(usage.rawInput)],
+            [en ? "Cache read" : "缓存读取", compactTokens(usage.cacheRead)],
+            [en ? "Cache write" : "缓存写入", compactTokens(usage.cacheWrite)],
+            [en ? "Output" : "输出", compactTokens(usage.output)],
+        ];
+        const headerTitle = en ? "Antigravity session tokens" : "Antigravity 会话 Token";
+        const sessionTitle = usage.title || (en ? "Untitled session" : "未命名会话");
+        pop.innerHTML =
+            `<div style="font-weight:600;margin-bottom:2px;color:#ffffff;">${escapeHtml(headerTitle)}</div>` +
+            `<div style="font-size:11px;color:rgba(200,206,216,0.78);margin-bottom:8px;word-break:break-word;">${escapeHtml(sessionTitle)}</div>` +
+            detailRows.map(([k, v]) =>
+                `<div style="display:flex;justify-content:space-between;gap:14px;padding:1.5px 0;">` +
+                    `<span style="color:rgba(200,206,216,0.8);">${escapeHtml(k)}</span>` +
+                    `<span style="font-weight:500;color:#f5f7fa;">${escapeHtml(v)}</span>` +
+                `</div>`
+            ).join("");
+    }
+
     function renderHud(usage) {
         if (window !== window.top || !document.body)
             return;
@@ -96,9 +137,11 @@
         if (!hud.dataset.agyHudBound) {
             hud.dataset.agyHudBound = "1";
             hud.addEventListener("pointerenter", () => {
-                const pop = document.getElementById(POPOVER_ID);
-                if (pop && pop.innerHTML)
-                    positionPopover(hud, pop);
+                if (!window.__agyQuotaLastUsage)
+                    return;
+                const pop = getPopover();
+                renderPopoverContent(pop, window.__agyQuotaLastUsage);
+                positionPopover(hud, pop);
             });
             hud.addEventListener("pointerleave", () => {
                 const pop = document.getElementById(POPOVER_ID);
@@ -107,40 +150,44 @@
             });
         }
         hud.removeAttribute("title");
-        Object.assign(hud.style, inlineTarget ? {
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexWrap: "nowrap",
-            gap: "10px",
-            margin: "0 auto",
-            padding: "2px 8px",
-            minWidth: "0",
-            overflow: "hidden",
-            borderRadius: "6px",
-            fontSize: "11.5px",
-            lineHeight: "16px",
-            color: "var(--muted-foreground, rgba(160, 166, 178, 0.88))",
-            userSelect: "none",
-            pointerEvents: "auto",
-            cursor: "default",
-        } : {
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexWrap: "wrap",
-            gap: "12px",
-            margin: "0",
-            padding: "6px 8px 2px",
-            minWidth: "0",
-            overflow: "visible",
-            fontSize: "11.5px",
-            lineHeight: "16px",
-            color: "var(--muted-foreground, rgba(160, 166, 178, 0.88))",
-            userSelect: "none",
-            pointerEvents: "auto",
-            cursor: "default",
-        });
+        const layoutMode = inlineTarget ? "inline" : "below";
+        if (hud.dataset.agyHudMode !== layoutMode) {
+            hud.dataset.agyHudMode = layoutMode;
+            Object.assign(hud.style, inlineTarget ? {
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexWrap: "nowrap",
+                gap: "10px",
+                margin: "0 auto",
+                padding: "2px 8px",
+                minWidth: "0",
+                overflow: "hidden",
+                borderRadius: "6px",
+                fontSize: "11.5px",
+                lineHeight: "16px",
+                color: "var(--muted-foreground, rgba(160, 166, 178, 0.88))",
+                userSelect: "none",
+                pointerEvents: "auto",
+                cursor: "default",
+            } : {
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexWrap: "wrap",
+                gap: "12px",
+                margin: "0",
+                padding: "6px 8px 2px",
+                minWidth: "0",
+                overflow: "visible",
+                fontSize: "11.5px",
+                lineHeight: "16px",
+                color: "var(--muted-foreground, rgba(160, 166, 178, 0.88))",
+                userSelect: "none",
+                pointerEvents: "auto",
+                cursor: "default",
+            });
+        }
         if (hud.parentElement !== container)
             container.appendChild(hud);
 
@@ -170,31 +217,11 @@
         const circ = 2 * Math.PI * radius;
         const dashOffset = circ * (1 - fraction);
 
-        const detailRows = [
-            ...(progressText ? [[en ? "Progress" : "对话进度", progressText]] : []),
-            [en ? "Context" : "上下文", compactTokens(usage.context) + " / " + (hasCap ? (usage.estimatedCapacity ? "~" : "") + compactTokens(usage.capacity) : "—") + " tok"],
-            [en ? "Output rate" : "输出速率", rate],
-            [en ? "Cache hit" : "缓存命中", cache],
-            [en ? "Total tokens" : "累计 Token", compactTokens(usage.total)],
-            [en ? "Uncached input" : "未缓存输入", compactTokens(usage.rawInput)],
-            [en ? "Cache read" : "缓存读取", compactTokens(usage.cacheRead)],
-            [en ? "Cache write" : "缓存写入", compactTokens(usage.cacheWrite)],
-            [en ? "Output" : "输出", compactTokens(usage.output)],
-        ];
-        const pop = getPopover();
-        const headerTitle = en ? "Antigravity session tokens" : "Antigravity 会话 Token";
-        const sessionTitle = usage.title || (en ? "Untitled session" : "未命名会话");
-        pop.innerHTML =
-            `<div style="font-weight:600;margin-bottom:2px;color:#ffffff;">${escapeHtml(headerTitle)}</div>` +
-            `<div style="font-size:11px;color:rgba(200,206,216,0.78);margin-bottom:8px;word-break:break-word;">${escapeHtml(sessionTitle)}</div>` +
-            detailRows.map(([k, v]) =>
-                `<div style="display:flex;justify-content:space-between;gap:14px;padding:1.5px 0;">` +
-                    `<span style="color:rgba(200,206,216,0.8);">${escapeHtml(k)}</span>` +
-                    `<span style="font-weight:500;color:#f5f7fa;">${escapeHtml(v)}</span>` +
-                `</div>`
-            ).join("");
-        if (pop.style.display === "block")
+        const pop = document.getElementById(POPOVER_ID);
+        if (pop && pop.style.display === "block") {
+            renderPopoverContent(pop, usage);
             positionPopover(hud, pop);
+        }
 
         const iconStyle = "width:13px;height:13px;flex-shrink:0;opacity:0.78;vertical-align:-2px;";
         const spanStyle = "display:inline-flex;align-items:center;gap:4px;white-space:nowrap;";

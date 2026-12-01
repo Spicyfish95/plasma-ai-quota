@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from stat import S_ISREG
 import time
 from uuid import UUID
 
@@ -149,7 +150,9 @@ def open_readonly(path):
 def file_version(path):
     try:
         stat = path.stat()
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    if not S_ISREG(stat.st_mode):
         return None
     return stat.st_ino, stat.st_size, stat.st_mtime_ns
 
@@ -164,26 +167,32 @@ def candidate_identity(path, title, *, sqlite=False):
 
 def pick_session(candidates, read, known_revision, *, sqlite=False):
     entries = []
+    fingerprint = blake2s(digest_size=12)
     for path, title in candidates:
-        if not path.is_file():
-            continue
         identity = candidate_identity(path, title, sqlite=sqlite)
-        if identity is not None:
-            entries.append((path, title, identity))
-    revision = None
-    if known_revision is not None:
-        revision = blake2s(repr([identity for _, _, identity in entries]).encode(), digest_size=12).hexdigest()
+        if identity is None:
+            continue
+        fingerprint.update(repr(identity).encode() + b"\0")
+        revision = "session:" + fingerprint.hexdigest()
         if revision == known_revision:
             return {"unchanged": True}
-    for path, title, _ in entries:
+        entries.append((path, title, revision))
+
+    empty_revision = "empty:" + fingerprint.hexdigest()
+    if empty_revision == known_revision:
+        return {"unchanged": True}
+
+    retry = False
+    for path, title, revision in entries:
         try:
             usage = read(path)
         except (OSError, ValueError, sqlite3.Error):
+            retry = True
             continue
         if usage is not None:
             usage["title"] = title
-            return usage if known_revision is None else {"revision": revision, "usage": usage}
-    return None if known_revision is None else {"revision": revision, "usage": None}
+            return usage if known_revision is None else {"revision": "" if retry else revision, "usage": usage}
+    return None if known_revision is None else {"revision": "" if retry else empty_revision, "usage": None}
 
 
 def read_antigravity_usage(path):

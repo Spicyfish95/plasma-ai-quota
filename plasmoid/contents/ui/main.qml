@@ -426,6 +426,8 @@ PlasmoidItem {
     }
 
     onCodexWindowOpenChanged: {
+        codexHudRetry.stop();
+        codexHudSync.retries = 0;
         if (codexWindowOpen)
             appLauncher.codexLaunchError = "";
         else {
@@ -651,11 +653,28 @@ PlasmoidItem {
         }
     }
 
+    Timer {
+        id: codexHudRetry
+        interval: 1500
+        onTriggered: {
+            if (root.codexWindowOpen && root.settings.codexShowHud && root.sessionUsages.codex !== null)
+                root.pushCodexHud(root.sessionUsages.codex);
+        }
+    }
+
     ExecutableRequest {
         id: codexHudSync
         property var pendingUsage: null
+        property int retries: 0
         timeout: 12000
-        onCompleted: {
+        onCompleted: result => {
+            if (result?.ok) {
+                retries = 0;
+                codexHudRetry.stop();
+            } else if (root.codexWindowOpen && root.settings.codexShowHud && root.sessionUsages.codex !== null && retries < 6) {
+                retries++;
+                codexHudRetry.restart();
+            }
             if (pendingUsage !== null) {
                 const next = pendingUsage;
                 pendingUsage = null;
@@ -671,6 +690,7 @@ PlasmoidItem {
             codexHudSync.pendingUsage = usage ?? false;
             return;
         }
+        codexHudRetry.stop();
         codexHudSync.pendingUsage = null;
         const payload = usage === false || usage === null ? "null" : JSON.stringify(usage);
         codexHudSync.start(command("antigravity_i18n.py", ["codex-hud", "--usage", payload]));

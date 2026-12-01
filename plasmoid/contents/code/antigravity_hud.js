@@ -204,10 +204,11 @@
         const path = window.location.pathname || "";
         if (appName() === "Codex") {
             const route = (window.location.hash || "").replace(/^#/, "") || path;
-            const match = route.match(/\/(?:local|c|thread)\/([0-9a-f-]{36})/i);
+            const match = route.match(/\/(?:local|c|ca|remote|thread)\/([^/?#]+)/i);
             if (!match)
                 return false;
-            if (usage.id && match[1].toLowerCase() !== String(usage.id).toLowerCase())
+            if (usage.id && /^[0-9a-f-]{36}$/i.test(match[1])
+                && match[1].toLowerCase() !== String(usage.id).toLowerCase())
                 return false;
             return true;
         }
@@ -459,7 +460,7 @@
 
     window.__agyQuotaUpdateHud = renderHud;
     if (appName() === "Codex")
-        window.__agyQuotaCodexStatusRow = "centered-v3";
+        window.__agyQuotaCodexStatusRow = "centered-v4";
     if (window.__agyQuotaLastUsage)
         renderHud(window.__agyQuotaLastUsage);
 })();

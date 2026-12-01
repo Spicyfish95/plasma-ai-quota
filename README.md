@@ -85,6 +85,8 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 `0.3.95` 修复 Codex 新建会话仍显示上一条会话统计的问题：Codex 使用 `createHashRouter`（`pathname` 恒为 `/index.html`，真实路由在 `location.hash`），现已由 `session_usage.py` 附带线程 `id` 并在 `antigravity_hud.js` 校验 `#/(local|c|thread)/<uuid>` 与 `usage.id`，同时监听 `hashchange` 在点击「新聊天」时立即隐藏 HUD（同步升级注入版本标识 `centered-v3`）。已通过 Codex 单元测试、本机数据库实测与 7 组 hash 路由用例验证。
 
+`0.3.96` 修复 Codex 冷启动时 HUD 首次注入早于页面就绪导致整个会话不显示的问题，并为 Codex 补全 `ca` / `remote` 会话路由前缀：`codexHudSync` 在首次注入返回失败时每 1.5 秒自动重试（最多 6 次，成功后停止，关窗取消）；版本标记升级至 `centered-v4`。已通过全路由用例、`node --check`、`py_compile` 与 `qmllint` 检查。
+
 小部件在左下角以相同的格式显示 Codex 和 Antigravity 的会话标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。Token 数使用 K、M、B 缩写，缺少数据的指标显示 `—`。
 
 应用窗口已打开且开启对应账户的自动刷新时，面板左下角会话栏可见或已启用对应客户端的工具栏会话信息，小部件才会定期只读查询本机数据。已有统计时默认每两秒检查一次，可在「账户刷新」分别调为 2–60 秒。会话记录无变化时会自动延长轮询间隔，无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。

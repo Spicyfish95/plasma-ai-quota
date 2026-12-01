@@ -37,6 +37,8 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 `0.3.71` 修复 Antigravity 2.0 实时翻译未匹配到目标页面的问题：补充匹配 `https://127.0.0.1` / `https://localhost` 页面并兼容 Electron 重写为空格分隔的 `/proc/<pid>/cmdline` 调试端口探测；移除小部件标题栏的语言按钮，将中英切换悬浮按钮统一放在 Antigravity 窗口右下角贴附显示（支持拖动、记忆位置及窗口缩放防越界）。已对本机运行中的 Antigravity（端口 `19222`）完成实测注入验证并通过 `qmllint` 检查。
 
+`0.3.72` 集成 [yuexps/Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans)（MIT License）完整的 `antigravity-hans-overlay.js` 词库与增量渲染引擎，覆盖 Antigravity `2.37.0` 全量设置页、模型、市场、智能体及权限面板文案，默认在窗口右下角挂载可拖动悬浮切换按钮，并优化 WebSocket 大包掩码发送性能。已对本机运行中的 Antigravity（端口 `19222`）实测验证，端到端注入耗时约 407 ms。
+
 小部件在左下角以相同的格式显示 Codex 和 Antigravity 的会话标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。Token 数使用 K、M、B 缩写，缺少数据的指标显示 `—`。
 
 面板可见、应用窗口已打开且开启对应账户的自动刷新时，小部件只读查询本机数据。已有统计时默认每两秒检查一次，可在「账户刷新」分别调为 2–60 秒。会话记录有变化时才重新解析。无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。

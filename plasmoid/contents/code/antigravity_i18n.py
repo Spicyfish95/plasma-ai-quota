@@ -95,7 +95,8 @@ def _ws_send_text(sock, text):
         header.append(0x80 | 127)
         header.extend(struct.pack("!Q", length))
     header.extend(mask)
-    masked = bytes(byte ^ mask[index & 3] for index, byte in enumerate(payload))
+    repeated = (mask * (length // 4 + 1))[:length]
+    masked = bytes(a ^ b for a, b in zip(payload, repeated))
     sock.sendall(bytes(header) + masked)
 
 
@@ -122,7 +123,7 @@ def _ws_recv_text(sock):
             return payload.decode("utf-8", errors="replace")
 
 
-def cdp_eval(ws_url, expressions, timeout=3.0):
+def cdp_eval(ws_url, expressions, timeout=5.0):
     parsed = urllib.parse.urlsplit(ws_url)
     host = parsed.hostname or "127.0.0.1"
     port = parsed.port or 80
@@ -173,20 +174,32 @@ def load_extra_dict():
         return {}
 
 
-def build_script(lang):
-    template = OVERLAY_PATH.read_text(encoding="utf-8")
-    return (
-        template
-        .replace("__INIT_LANG__", json.dumps(lang))
-        .replace("__EXTRA_DICT__", json.dumps(load_extra_dict(), ensure_ascii=False))
+def build_script(lang, *, force_lang=False):
+    overlay = OVERLAY_PATH.read_text(encoding="utf-8")
+    custom_pairs = [[key, value] for key, value in load_extra_dict().items()
+                    if isinstance(key, str) and isinstance(value, str) and key.strip()]
+    prelude = (
+        "try { document.getElementById('agy-i18n-pill')?.remove(); } catch (_e) {}\n"
+        "window.__antigravityHansEntryPos = 'floating';\n"
+        f"window.__antigravityZhCustom = {json.dumps(custom_pairs, ensure_ascii=False)};\n"
+        + (
+            f"try {{ window.localStorage?.setItem('antigravityHansLang', {json.dumps(lang)}); }} catch (_e) {{}}\n"
+            if force_lang else
+            f"try {{ if (!window.localStorage?.getItem('antigravityHansLang')) window.localStorage?.setItem('antigravityHansLang', {json.dumps(lang)}); }} catch (_e) {{}}\n"
+        )
     )
+    postlude = (
+        f"\nif (typeof window.__antigravityZhSetLang === 'function') window.__antigravityZhSetLang({json.dumps(lang)});\n"
+        if force_lang else ""
+    )
+    return prelude + overlay + postlude
 
 
-def apply_language(port, lang):
+def apply_language(port, lang, *, force_lang=False):
     targets = [target for target in list_targets(port) if is_target_page(target)]
     if not targets:
         return 0
-    script = build_script(lang)
+    script = build_script(lang, force_lang=force_lang)
     applied = 0
     for target in targets:
         ws_url = target["webSocketDebuggerUrl"]
@@ -256,7 +269,7 @@ def main():
             if port is None:
                 result = {"ok": False, "error": "no_cdp"}
             else:
-                applied = apply_language(port, args.lang)
+                applied = apply_language(port, args.lang, force_lang=True)
                 result = {"ok": applied > 0, "lang": args.lang, "port": port, "targets": applied,
                           **({} if applied > 0 else {"error": "no_targets"})}
     except (OSError, ValueError, urllib.error.URLError):

@@ -724,7 +724,7 @@ PlasmoidItem {
     }
 
     function applySession(id, result) {
-        if (!providerIsOpen(id))
+        if (!result || !providerIsOpen(id))
             return;
         if (result?.unchanged) {
             const nextIdle = Math.min(10, (sessionIdleCounts[id] || 0) + 1);

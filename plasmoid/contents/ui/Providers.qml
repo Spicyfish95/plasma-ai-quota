@@ -566,6 +566,23 @@ ColumnLayout {
                 }
             }
         }
+        property Controls.Dialog removeDialog: Controls.Dialog {
+            id: confirm
+            parent: Controls.Overlay.overlay
+            anchors.centerIn: parent
+            width: Math.min(parent?.width ?? 360, Kirigami.Units.gridUnit * 20)
+            title: page.tr("Remove provider?", "删除服务商？")
+            standardButtons: Controls.Dialog.Ok | Controls.Dialog.Cancel
+            modal: true
+            contentItem: Controls.Label {
+                text: page.actionEntry?.name || page.actionEntry?.id || ""
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            onAccepted: page.request("remove", {
+                id: page.actionEntry.id
+            })
+        }
     }
 
     Controls.Label {
@@ -574,19 +591,5 @@ ColumnLayout {
         text: page.notice
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
-    }
-
-    Controls.Dialog {
-        id: confirm
-        title: page.tr("Remove provider?", "删除服务商？")
-        standardButtons: Controls.Dialog.Ok | Controls.Dialog.Cancel
-        modal: true
-        Controls.Label {
-            text: page.actionEntry?.name || page.actionEntry?.id || ""
-            textFormat: Text.PlainText
-        }
-        onAccepted: page.request("remove", {
-            id: page.actionEntry.id
-        })
     }
 }

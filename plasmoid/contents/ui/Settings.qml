@@ -47,6 +47,7 @@ Controls.ScrollView {
     readonly property color warningColor: ProgressColor.normalize(cfg_customWarningColor) || systemColors.warningAccent
     SystemAccent { id: systemColors }
     readonly property real inset: Kirigami.Units.gridUnit
+    readonly property real labelWidth: Kirigami.Units.gridUnit * (chinese ? 9 : 11)
 
     function tr(english, translated) { return chinese ? translated : english; }
 
@@ -68,75 +69,101 @@ Controls.ScrollView {
     }
 
     contentWidth: availableWidth
-    contentHeight: options.implicitHeight
+    contentHeight: options.implicitHeight + page.inset
 
     ColumnLayout {
         id: options
-        width: Math.max(0, page.availableWidth - page.inset * 2)
+        width: Math.min(Math.max(0, page.availableWidth - page.inset * 2), Kirigami.Units.gridUnit * 34)
         x: page.inset
+        y: Kirigami.Units.smallSpacing
         spacing: Kirigami.Units.smallSpacing
 
         SectionHeading {
-            text: page.tr("Account refresh", "账户刷新")
-        }
-        RefreshSettings {
-            label: page.tr("Automatically refresh Codex", "自动刷新 Codex")
-            minutes: page.cfg_codexRefreshMinutes
-            onChanged: minutes => page.cfg_codexRefreshMinutes = minutes
-        }
-        SessionInterval {
-            id: codexSessionInterval
-            label: page.tr("Codex session interval (seconds)", "Codex 会话统计间隔（秒）")
-            enabled: page.cfg_codexRefreshMinutes > 0
-        }
-        Controls.CheckBox {
-            id: codexShowHud
-            text: page.tr("Show session info in Codex toolbar", "在 Codex 工具栏显示会话信息")
-        }
-        RefreshSettings {
             Layout.topMargin: Kirigami.Units.smallSpacing
-            label: page.tr("Automatically refresh Antigravity", "自动刷新 Antigravity")
-            minutes: page.cfg_antigravityRefreshMinutes
-            onChanged: minutes => page.cfg_antigravityRefreshMinutes = minutes
+            text: page.tr("Account & apps", "账户与应用")
         }
-        SessionInterval {
-            id: antigravitySessionInterval
-            label: page.tr("Antigravity session interval (seconds)", "Antigravity 会话统计间隔（秒）")
-            enabled: page.cfg_antigravityRefreshMinutes > 0
-        }
-        Controls.CheckBox {
-            id: antigravityLiveTranslate
-            Layout.topMargin: Kirigami.Units.smallSpacing
-            text: page.tr("Enable live EN/ZH switching when launching Antigravity", "从小部件启动 Antigravity 时启用实时中英切换")
-        }
-        Controls.CheckBox {
-            id: antigravityShowHud
-            enabled: antigravityLiveTranslate.checked
-            text: page.tr("Show session info in Antigravity toolbar", "在 Antigravity 工具栏显示会话信息")
-        }
+
+        SubHeading { text: "Codex" }
         OptionGrid {
-            enabled: antigravityLiveTranslate.checked
-            Controls.Label { text: page.tr("Default Antigravity language", "Antigravity 默认语言") }
+            FormLabel { text: page.tr("Auto refresh", "自动刷新") }
+            IntervalToggle {
+                minutes: page.cfg_codexRefreshMinutes
+                accessibleLabel: page.tr("Codex auto refresh", "Codex 自动刷新")
+                onChanged: minutes => page.cfg_codexRefreshMinutes = minutes
+            }
+            FormLabel {
+                text: page.tr("Session interval", "会话统计间隔")
+                enabled: page.cfg_codexRefreshMinutes > 0
+            }
+            SessionInterval {
+                id: codexSessionInterval
+                enabled: page.cfg_codexRefreshMinutes > 0
+                accessibleLabel: page.tr("Codex session interval (seconds)", "Codex 会话统计间隔（秒）")
+            }
+            FormLabel { text: page.tr("Toolbar HUD", "工具栏会话信息") }
+            Controls.CheckBox {
+                id: codexShowHud
+                text: page.tr("Show inside Codex toolbar", "在 Codex 输入框工具栏显示")
+            }
+        }
+
+        SubHeading { text: "Antigravity" }
+        OptionGrid {
+            FormLabel { text: page.tr("Auto refresh", "自动刷新") }
+            IntervalToggle {
+                minutes: page.cfg_antigravityRefreshMinutes
+                accessibleLabel: page.tr("Antigravity auto refresh", "Antigravity 自动刷新")
+                onChanged: minutes => page.cfg_antigravityRefreshMinutes = minutes
+            }
+            FormLabel {
+                text: page.tr("Session interval", "会话统计间隔")
+                enabled: page.cfg_antigravityRefreshMinutes > 0
+            }
+            SessionInterval {
+                id: antigravitySessionInterval
+                enabled: page.cfg_antigravityRefreshMinutes > 0
+                accessibleLabel: page.tr("Antigravity session interval (seconds)", "Antigravity 会话统计间隔（秒）")
+            }
+            FormLabel { text: page.tr("Live translation", "实时中英切换") }
+            Controls.CheckBox {
+                id: antigravityLiveTranslate
+                text: page.tr("Enable when launched from widget", "从小部件启动时启用")
+            }
+            FormLabel {
+                text: page.tr("Default language", "默认语言")
+                enabled: antigravityLiveTranslate.checked
+            }
             Controls.ComboBox {
                 id: antigravityLang
                 Layout.fillWidth: true
+                enabled: antigravityLiveTranslate.checked
                 model: ["中文", "English"]
                 currentIndex: page.cfg_antigravityLanguage === "en" ? 1 : 0
                 onActivated: index => page.cfg_antigravityLanguage = index === 1 ? "en" : "zh"
             }
+            FormLabel {
+                text: page.tr("Toolbar HUD", "工具栏会话信息")
+                enabled: antigravityLiveTranslate.checked
+            }
+            Controls.CheckBox {
+                id: antigravityShowHud
+                enabled: antigravityLiveTranslate.checked
+                text: page.tr("Show inside Antigravity toolbar", "在 Antigravity 输入框工具栏显示")
+            }
         }
 
+        SectionDivider {}
         SectionHeading {
             text: page.tr("Quota display", "额度显示")
         }
         OptionGrid {
-            Controls.Label { text: page.tr("Display style", "显示样式") }
+            FormLabel { text: page.tr("Display style", "显示样式") }
             Controls.ComboBox {
                 id: providerDisplay
                 Layout.fillWidth: true
                 model: page.chinese ? ["全局", "标签"] : ["All providers", "Provider tabs"]
             }
-            Controls.Label {
+            FormLabel {
                 text: page.tr("Card layout", "卡片布局")
                 enabled: providerDisplay.currentIndex === 0
             }
@@ -146,43 +173,48 @@ Controls.ScrollView {
                 enabled: providerDisplay.currentIndex === 0
                 model: page.chinese ? ["纵向排列", "横向排列"] : ["Vertical", "Horizontal"]
             }
-            Controls.Label { text: page.tr("Measure", "额度计算") }
+            FormLabel { text: page.tr("Measure", "额度计算") }
             Controls.ComboBox {
                 id: mode
                 Layout.fillWidth: true
                 model: page.chinese ? ["剩余额度", "已用量"] : ["Remaining quota", "Used quota"]
             }
-            Controls.Label { text: page.tr("Reset time display", "重置时间显示") }
+            FormLabel { text: page.tr("Reset time display", "重置时间显示") }
             Controls.ComboBox {
                 id: resetDisplay
                 Layout.fillWidth: true
                 model: page.chinese ? ["具体日期", "倒计时"] : ["Date and time", "Countdown"]
             }
-            Controls.Label { text: page.tr("Balance symbol", "余额符号") }
-            Controls.ComboBox {
-                id: currency
+            FormLabel { text: page.tr("Balance symbol", "余额符号") }
+            ColumnLayout {
                 Layout.fillWidth: true
-                model: page.chinese ? ["人民币 ¥", "美元 $"] : ["Yuan ¥", "US dollar $"]
+                spacing: 2
+                Controls.ComboBox {
+                    id: currency
+                    Layout.fillWidth: true
+                    model: page.chinese ? ["人民币 ¥", "美元 $"] : ["Yuan ¥", "US dollar $"]
+                }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.tr("Display symbol only; amounts are not converted.", "仅改变显示符号，不会换算金额。")
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    wrapMode: Text.Wrap
+                    opacity: 0.7
+                }
             }
-            Controls.Label {
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                text: page.tr("The symbol changes the display only. Amounts are not converted.", "切换符号只改变显示，不会换算金额。")
-                wrapMode: Text.Wrap
-                opacity: 0.75
-            }
+            FormLabel { text: page.tr("Bottom session bar", "左下角会话信息") }
             Controls.CheckBox {
                 id: showSessionBar
-                Layout.columnSpan: 2
-                text: page.tr("Show bottom session bar", "显示左下角会话信息")
+                text: page.tr("Show at bottom of widget", "在小部件底部显示")
             }
         }
 
+        SectionDivider {}
         SectionHeading {
             text: page.tr("Progress graphics", "进度图形")
         }
         OptionGrid {
-            Controls.Label { text: page.tr("Progress style", "进度样式") }
+            FormLabel { text: page.tr("Progress style", "进度样式") }
             Controls.ComboBox {
                 id: style
                 Layout.fillWidth: true
@@ -191,9 +223,10 @@ Controls.ScrollView {
                 currentIndex: page.cfg_quotaStyle === 1 || page.cfg_quotaStyle === 2 ? page.cfg_quotaStyle : 0
                 onActivated: index => page.cfg_quotaStyle = index
             }
-            Controls.Label { text: page.tr("Progress color", "进度颜色") }
+            FormLabel { text: page.tr("Progress color", "进度颜色") }
             RowLayout {
                 Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
 
                 Rectangle {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.small
@@ -224,42 +257,43 @@ Controls.ScrollView {
                     onClicked: page.cfg_customProgressColor = ""
                 }
             }
-            Kirigami.Heading {
-                Layout.columnSpan: 2
-                Layout.topMargin: Kirigami.Units.smallSpacing
-                level: 3
-                text: page.tr("Progress bar", "条形进度")
-            }
-            Controls.Label { text: page.tr("Bar thickness (px)", "条形粗细（像素）") }
+        }
+
+        SubHeading { text: page.tr("Progress bar", "条形进度") }
+        OptionGrid {
+            FormLabel { text: page.tr("Bar thickness", "条形粗细") }
             ThicknessSlider {
                 id: barThickness
                 label: page.tr("Bar thickness", "条形粗细")
             }
-            Controls.Label { text: page.tr("Bar depletion direction", "条形减少方向") }
+            FormLabel { text: page.tr("Depletion direction", "减少方向") }
             Controls.ComboBox {
                 id: barDirection
                 Layout.fillWidth: true
                 model: page.chinese ? ["从左向右", "从右向左"] : ["Left to right", "Right to left"]
             }
-            Kirigami.Heading {
-                Layout.columnSpan: 2
-                Layout.topMargin: Kirigami.Units.smallSpacing
-                level: 3
-                text: page.tr("Ring and water level", "圆环与水位")
+        }
+
+        SubHeading { text: page.tr("Ring and water level", "圆环与水位") }
+        OptionGrid {
+            FormLabel { text: page.tr("Diameter", "直径") }
+            RowLayout {
+                Layout.fillWidth: true
+                Controls.SpinBox {
+                    id: dialDiameter
+                    from: 52
+                    to: 120
+                    editable: true
+                    Accessible.name: page.tr("Ring and water diameter (px)", "圆环／水位图直径（像素）")
+                }
+                Controls.Label { text: "px" }
             }
-            Controls.Label { text: page.tr("Ring and water diameter (px)", "圆环／水位图直径（像素）") }
-            Controls.SpinBox {
-                id: dialDiameter
-                from: 52
-                to: 120
-                editable: true
-            }
-            Controls.Label { text: page.tr("Ring thickness (px)", "圆环粗细（像素）") }
+            FormLabel { text: page.tr("Ring thickness", "圆环粗细") }
             ThicknessSlider {
                 id: ringThickness
                 label: page.tr("Ring thickness", "圆环粗细")
             }
-            Controls.Label { text: page.tr("Ring depletion direction", "圆环减少方向") }
+            FormLabel { text: page.tr("Depletion direction", "减少方向") }
             Controls.ComboBox {
                 id: ringDirection
                 Layout.fillWidth: true
@@ -267,11 +301,12 @@ Controls.ScrollView {
             }
         }
 
+        SectionDivider {}
         SectionHeading {
             text: page.tr("Low quota warning", "低额度警告")
         }
         OptionGrid {
-            Controls.Label { text: page.tr("Low remaining quota", "低额度阈值") }
+            FormLabel { text: page.tr("Threshold", "低额度阈值") }
             RowLayout {
                 Layout.fillWidth: true
                 Controls.SpinBox {
@@ -283,9 +318,10 @@ Controls.ScrollView {
                 }
                 Controls.Label { text: page.tr("% (0 disables)", "%（0 关闭）") }
             }
-            Controls.Label { text: page.tr("Warning color", "警告色") }
+            FormLabel { text: page.tr("Warning color", "警告色") }
             RowLayout {
                 Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
 
                 Rectangle {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.small
@@ -318,47 +354,90 @@ Controls.ScrollView {
             }
         }
 
+        SectionDivider {}
         SectionHeading {
-            text: page.tr("Backgrounds", "背景")
+            text: page.tr("Backgrounds", "外观背景")
         }
-        Kirigami.Heading {
-            level: 3
-            text: page.tr("Panel background", "面板背景")
-        }
+        SubHeading { text: page.tr("Panel background", "面板背景") }
         BackgroundOptions { id: panelBackground }
 
-        Kirigami.Heading {
-            Layout.topMargin: Kirigami.Units.smallSpacing
-            level: 3
-            text: page.tr("Card background", "卡片背景")
-        }
+        SubHeading { text: page.tr("Card background", "卡片背景") }
         BackgroundOptions { id: cardBackground }
+
         Item { Layout.preferredHeight: page.inset }
     }
 
+    component SectionDivider: Kirigami.Separator {
+        Layout.fillWidth: true
+        Layout.topMargin: Kirigami.Units.largeSpacing
+    }
+
     component SectionHeading: Kirigami.Heading {
-        Layout.topMargin: page.inset
+        Layout.topMargin: Kirigami.Units.smallSpacing
         level: 2
+    }
+
+    component SubHeading: Kirigami.Heading {
+        Layout.topMargin: Kirigami.Units.smallSpacing * 1.5
+        level: 4
+        opacity: 0.85
+    }
+
+    component FormLabel: Controls.Label {
+        Layout.preferredWidth: page.labelWidth
+        Layout.minimumWidth: page.labelWidth
+        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+        horizontalAlignment: Text.AlignRight
+        wrapMode: Text.Wrap
     }
 
     component OptionGrid: GridLayout {
         Layout.fillWidth: true
-        Layout.maximumWidth: Kirigami.Units.gridUnit * 25
         columns: 2
-        columnSpacing: page.inset
+        columnSpacing: Kirigami.Units.largeSpacing
+        rowSpacing: Kirigami.Units.smallSpacing * 1.5
+    }
+
+    component IntervalToggle: RowLayout {
+        id: intervalToggle
+        property int minutes: 5
+        required property string accessibleLabel
+        signal changed(int minutes)
+
+        Controls.CheckBox {
+            checked: intervalToggle.minutes > 0
+            Accessible.name: intervalToggle.accessibleLabel
+            onToggled: intervalToggle.changed(checked ? Math.abs(intervalToggle.minutes) : -Math.abs(intervalToggle.minutes))
+        }
+        Controls.SpinBox {
+            enabled: intervalToggle.minutes > 0
+            from: 1
+            to: 60
+            value: Math.abs(intervalToggle.minutes)
+            editable: true
+            Accessible.name: intervalToggle.accessibleLabel
+            onValueModified: intervalToggle.changed(value)
+        }
+        Controls.Label {
+            text: page.tr("min", "分钟")
+            enabled: intervalToggle.minutes > 0
+        }
     }
 
     component SessionInterval: RowLayout {
         id: sessionInterval
-        required property string label
+        required property string accessibleLabel
         property alias value: seconds.value
 
-        Controls.Label { text: sessionInterval.label }
         Controls.SpinBox {
             id: seconds
             from: 2
             to: 60
             editable: true
+            Accessible.name: sessionInterval.accessibleLabel
+        }
+        Controls.Label {
+            text: page.tr("sec", "秒")
         }
     }
 
@@ -380,9 +459,9 @@ Controls.ScrollView {
             Accessible.name: thicknessControl.label
         }
         Controls.Label {
-            Layout.minimumWidth: Kirigami.Units.gridUnit * 2
+            Layout.minimumWidth: Kirigami.Units.gridUnit * 2.5
             horizontalAlignment: Text.AlignRight
-            text: slider.value.toFixed(0)
+            text: slider.value.toFixed(0) + " px"
         }
     }
 
@@ -394,13 +473,13 @@ Controls.ScrollView {
         property alias alphaPercent: backgroundOpacity.value
         readonly property bool themed: effect === 2
 
-        Controls.Label { text: page.tr("Effect", "背景效果") }
+        FormLabel { text: page.tr("Effect", "背景效果") }
         Controls.ComboBox {
             id: backgroundEffect
             Layout.fillWidth: true
             model: page.chinese ? ["纯色", "半透明", "毛玻璃"] : ["Solid", "Translucent", "Frosted glass"]
         }
-        Controls.Label {
+        FormLabel {
             text: backgroundOptions.themed ? page.tr("Glass strength", "毛玻璃强度") : page.tr("Opacity", "不透明度")
         }
         RowLayout {
@@ -426,12 +505,13 @@ Controls.ScrollView {
             }
             Controls.Label { text: "%" }
         }
-        Controls.Label {
+        FormLabel {
             text: page.tr("Color", "背景颜色")
             enabled: !backgroundOptions.themed
         }
         RowLayout {
             Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
             enabled: !backgroundOptions.themed
             Rectangle {
                 Layout.preferredWidth: Kirigami.Units.iconSizes.small

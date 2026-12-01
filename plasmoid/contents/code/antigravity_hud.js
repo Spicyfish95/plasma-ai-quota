@@ -25,7 +25,9 @@
         if (window !== window.top || !document.body)
             return;
         window.__agyQuotaLastUsage = usage;
-        const container = document.querySelector('[data-testid="agent-input-box"]');
+        const footer = document.querySelector(".agy-composer-footer");
+        const inlineTarget = footer && footer.firstElementChild ? footer.firstElementChild : null;
+        const container = inlineTarget || document.querySelector('[data-testid="agent-input-box"]');
         const existing = document.getElementById(HUD_ID);
         if (!usage || !container) {
             if (!usage && existing)
@@ -36,20 +38,38 @@
         if (!hud) {
             hud = document.createElement("div");
             hud.id = HUD_ID;
-            Object.assign(hud.style, {
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexWrap: "wrap",
-                gap: "12px",
-                padding: "6px 8px 2px",
-                fontSize: "11.5px",
-                lineHeight: "16px",
-                color: "var(--muted-foreground, rgba(160, 166, 178, 0.88))",
-                userSelect: "none",
-                pointerEvents: "auto",
-            });
         }
+        Object.assign(hud.style, inlineTarget ? {
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexWrap: "nowrap",
+            gap: "10px",
+            margin: "0 auto",
+            padding: "0 8px",
+            minWidth: "0",
+            overflow: "hidden",
+            fontSize: "11.5px",
+            lineHeight: "16px",
+            color: "var(--muted-foreground, rgba(160, 166, 178, 0.88))",
+            userSelect: "none",
+            pointerEvents: "auto",
+        } : {
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexWrap: "wrap",
+            gap: "12px",
+            margin: "0",
+            padding: "6px 8px 2px",
+            minWidth: "0",
+            overflow: "visible",
+            fontSize: "11.5px",
+            lineHeight: "16px",
+            color: "var(--muted-foreground, rgba(160, 166, 178, 0.88))",
+            userSelect: "none",
+            pointerEvents: "auto",
+        });
         if (hud.parentElement !== container)
             container.appendChild(hud);
 

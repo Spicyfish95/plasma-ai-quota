@@ -20,6 +20,7 @@ Controls.ScrollView {
     property alias cfg_antigravitySessionSeconds: antigravitySessionInterval.value
     property alias cfg_antigravityLiveTranslate: antigravityLiveTranslate.checked
     property string cfg_antigravityLanguage: "zh"
+    property alias cfg_showSessionBar: showSessionBar.checked
     property int cfg_quotaStyle: 0
     property alias cfg_resetDisplay: resetDisplay.currentIndex
     property alias cfg_barThickness: barThickness.value
@@ -158,6 +159,11 @@ Controls.ScrollView {
                 text: page.tr("The symbol changes the display only. Amounts are not converted.", "切换符号只改变显示，不会换算金额。")
                 wrapMode: Text.Wrap
                 opacity: 0.75
+            }
+            Controls.CheckBox {
+                id: showSessionBar
+                Layout.columnSpan: 2
+                text: page.tr("Show bottom session bar", "显示左下角会话信息")
             }
         }
 

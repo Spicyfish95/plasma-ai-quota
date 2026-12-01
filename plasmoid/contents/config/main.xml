@@ -8,6 +8,7 @@
         <entry name="antigravitySessionSeconds" type="Int"><default>2</default><min>2</min><max>60</max></entry>
         <entry name="antigravityLiveTranslate" type="Bool"><default>true</default></entry>
         <entry name="antigravityLanguage" type="String"><default>zh</default></entry>
+        <entry name="showSessionBar" type="Bool"><default>true</default></entry>
         <entry name="apiRefreshRules" type="String"><default>{}</default></entry>
         <entry name="apiDisplayRules" type="String"><default>{}</default></entry>
         <entry name="quotaStyle" type="Int"><default>0</default></entry>

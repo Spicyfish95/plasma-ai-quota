@@ -991,13 +991,14 @@ PlasmoidItem {
         SessionPoller {
             providerId: "antigravity"
             seconds: root.settings.antigravitySessionSeconds
-            running: panel.visible && root.antigravitySignedIn && root.refreshMinutes("antigravity") > 0
+            running: panel.visible && (root.settings.showSessionBar || root.settings.antigravityLiveTranslate)
+                && root.antigravitySignedIn && root.refreshMinutes("antigravity") > 0
         }
 
         SessionPoller {
             providerId: "codex"
             seconds: root.settings.codexSessionSeconds
-            running: panel.visible && root.codexWindowOpen && root.refreshMinutes("codex") > 0
+            running: panel.visible && root.settings.showSessionBar && root.codexWindowOpen && root.refreshMinutes("codex") > 0
         }
 
         ColumnLayout {
@@ -1828,7 +1829,8 @@ PlasmoidItem {
                 Layout.leftMargin: Kirigami.Units.smallSpacing
                 Layout.rightMargin: Kirigami.Units.smallSpacing
                 Layout.bottomMargin: Kirigami.Units.smallSpacing
-                readonly property bool hasSession: root.sessionUsages.codex !== null || root.sessionUsages.antigravity !== null
+                readonly property bool hasSession: root.settings.showSessionBar
+                    && (root.sessionUsages.codex !== null || root.sessionUsages.antigravity !== null)
                 visible: hasSession || root.lastUpdate.getTime() > 0
                 implicitHeight: Math.max(hasSession ? sessionBadges.implicitHeight : 0,
                     updatedLabel.visible ? updatedLabel.implicitHeight : 0)

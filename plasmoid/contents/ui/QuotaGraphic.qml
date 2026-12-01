@@ -24,12 +24,11 @@ Canvas {
     onHeightChanged: requestPaint()
     onAvailableChanged: if (available) requestPaint()
 
-    NumberAnimation on phase {
-        from: 0
-        to: 2 * Math.PI
-        duration: 2500
-        loops: Animation.Infinite
+    Timer {
+        interval: 50
+        repeat: true
         running: graph.visible && graph.style === 2 && graph.percent > 0 && graph.percent < 100
+        onTriggered: graph.phase = (graph.phase + 2 * Math.PI * interval / 2500) % (2 * Math.PI)
     }
 
     onPaint: {

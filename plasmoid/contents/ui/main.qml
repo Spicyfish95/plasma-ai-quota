@@ -109,6 +109,7 @@ PlasmoidItem {
     property string globalError: ""
     property var sessionUsages: ({codex: null, antigravity: null})
     property var sessionRevisions: ({codex: "", antigravity: ""})
+    property var sessionIdleCounts: ({codex: 0, antigravity: 0})
     property double resetClock: Date.now()
     property bool codexWindowOpen: false
     property bool antigravityWindowOpen: false
@@ -627,8 +628,16 @@ PlasmoidItem {
     }
 
     function applySession(id, result) {
-        if (result?.unchanged || !providerIsOpen(id))
+        if (!providerIsOpen(id))
             return;
+        if (result?.unchanged) {
+            const nextIdle = Math.min(10, (sessionIdleCounts[id] || 0) + 1);
+            if (nextIdle !== sessionIdleCounts[id])
+                sessionIdleCounts = Object.assign({}, sessionIdleCounts, {[id]: nextIdle});
+            return;
+        }
+        if (sessionIdleCounts[id] !== 0)
+            sessionIdleCounts = Object.assign({}, sessionIdleCounts, {[id]: 0});
         const revision = result?.revision || "";
         if (revision !== sessionRevisions[id])
             sessionRevisions = Object.assign({}, sessionRevisions, {[id]: revision});
@@ -639,6 +648,8 @@ PlasmoidItem {
 
     function clearSessionUsage(id) {
         sessionRequest(id).cancel();
+        if (sessionIdleCounts[id] !== 0)
+            sessionIdleCounts = Object.assign({}, sessionIdleCounts, {[id]: 0});
         if (sessionRevisions[id])
             sessionRevisions = Object.assign({}, sessionRevisions, {[id]: ""});
         if (sessionUsages[id] !== null)
@@ -649,7 +660,12 @@ PlasmoidItem {
         id: poller
         required property string providerId
         required property int seconds
-        interval: Math.max(seconds, root.sessionUsages[providerId] ? 2 : 10) * 1000
+        readonly property int idleCount: root.sessionIdleCounts[providerId] || 0
+        readonly property int effectiveSeconds: !root.sessionUsages[providerId]
+            ? Math.max(seconds, 10)
+            : idleCount >= 10 ? Math.max(seconds, 15)
+            : idleCount >= 5 ? Math.max(seconds, 5) : seconds
+        interval: effectiveSeconds * 1000
         triggeredOnStart: true
         repeat: true
         onRunningChanged: {

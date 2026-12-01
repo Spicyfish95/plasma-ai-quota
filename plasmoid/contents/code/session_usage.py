@@ -7,7 +7,6 @@ import re
 import sqlite3
 from stat import S_ISREG
 import time
-import urllib.error
 from uuid import UUID
 
 import antigravity_i18n
@@ -217,34 +216,26 @@ def antigravity_candidates(directory, rows):
 
 
 def active_antigravity_id():
-    try:
-        port = antigravity_i18n.find_cdp_port()
-        if port is None:
-            return None
-        for target in antigravity_i18n.list_targets(port, timeout=0.5):
-            if not antigravity_i18n.is_target_page(target):
-                continue
-            match = re.search(r"/c/([0-9a-f-]{36})", str(target.get("url") or ""), re.IGNORECASE)
-            if match:
-                return match.group(1)
-    except (OSError, ValueError, urllib.error.URLError):
-        pass
+    for target in antigravity_i18n.list_app_targets(
+        antigravity_i18n.DEFAULT_CDP_PORT, antigravity_i18n.find_cdp_port,
+    ):
+        if not antigravity_i18n.is_target_page(target):
+            continue
+        match = re.search(r"/c/([0-9a-f-]{36})", str(target.get("url") or ""), re.IGNORECASE)
+        if match:
+            return match.group(1)
     return None
 
 
 def active_codex_title():
-    try:
-        port = antigravity_i18n.find_codex_cdp_port()
-        if port is None:
-            return None
-        for target in antigravity_i18n.list_targets(port, timeout=0.5):
-            if not antigravity_i18n.is_codex_target_page(target):
-                continue
-            title = str(target.get("title") or "").strip()
-            if title:
-                return title
-    except (OSError, ValueError, urllib.error.URLError):
-        pass
+    for target in antigravity_i18n.list_app_targets(
+        antigravity_i18n.DEFAULT_CODEX_CDP_PORT, antigravity_i18n.find_codex_cdp_port,
+    ):
+        if not antigravity_i18n.is_codex_target_page(target):
+            continue
+        title = str(target.get("title") or "").strip()
+        if title:
+            return title
     return None
 
 

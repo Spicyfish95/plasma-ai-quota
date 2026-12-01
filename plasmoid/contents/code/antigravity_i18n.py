@@ -15,21 +15,27 @@ import urllib.request
 
 
 DEFAULT_CDP_PORT = 19222
+DEFAULT_CODEX_CDP_PORT = 19223
 OVERLAY_PATH = Path(__file__).resolve().with_name("antigravity_overlay.js")
 HUD_PATH = Path(__file__).resolve().with_name("antigravity_hud.js")
 
 
 def scan_app_processes(match_substr, binary_name):
     running = False
+    uid = os.getuid()
+    needle = match_substr.encode("ascii")
     for process in Path("/proc").iterdir():
         if not process.name.isdecimal():
             continue
         try:
-            if process.stat().st_uid != os.getuid():
+            if process.stat().st_uid != uid:
                 continue
-            raw = (process / "cmdline").read_bytes().decode(errors="replace")
+            raw_bytes = (process / "cmdline").read_bytes()
         except OSError:
             continue
+        if needle not in raw_bytes.lower():
+            continue
+        raw = raw_bytes.decode(errors="replace")
         tokens = [token for token in raw.replace("\0", " ").split() if token]
         if not tokens or match_substr not in tokens[0].lower():
             continue
@@ -61,6 +67,20 @@ def list_targets(port, timeout=1.5):
     with opener.open(f"http://127.0.0.1:{port}/json/list", timeout=timeout) as response:
         data = json.loads(response.read(2_000_000))
     return data if isinstance(data, list) else []
+
+
+def list_app_targets(default_port, find_port, timeout=0.4):
+    try:
+        return list_targets(default_port, timeout=timeout)
+    except (OSError, ValueError, urllib.error.URLError):
+        pass
+    port = find_port()
+    if port is None or port == default_port:
+        return []
+    try:
+        return list_targets(port, timeout=timeout)
+    except (OSError, ValueError, urllib.error.URLError):
+        return []
 
 
 def is_target_page(target):
@@ -320,7 +340,7 @@ def apply_codex_hud(port, usage):
     for target in targets:
         ws_url = target["webSocketDebuggerUrl"]
         try:
-            fast = ("(() => { if (window.__agyQuotaCodexStatusRow !== 'centered-v6' || "
+            fast = ("(() => { if (window.__agyQuotaCodexStatusRow !== 'centered-v7' || "
                     "typeof window.__agyQuotaUpdateHud !== 'function') return false; "
                     f"{hud_expr} return true; }})()")
             responses = cdp_eval(ws_url, [

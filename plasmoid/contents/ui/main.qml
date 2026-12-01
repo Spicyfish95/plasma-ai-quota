@@ -443,6 +443,7 @@ PlasmoidItem {
             && (sessionBarVisible || settings.codexShowHud)) {
             if (sessionIdleCounts.codex !== 0)
                 sessionIdleCounts = Object.assign({}, sessionIdleCounts, {codex: 0});
+            codexSession.cancel();
             readSessionUsage("codex");
         }
     }
@@ -455,6 +456,7 @@ PlasmoidItem {
             && (sessionBarVisible || (settings.antigravityLiveTranslate && settings.antigravityShowHud))) {
             if (sessionIdleCounts.antigravity !== 0)
                 sessionIdleCounts = Object.assign({}, sessionIdleCounts, {antigravity: 0});
+            antigravitySession.cancel();
             readSessionUsage("antigravity");
         }
     }

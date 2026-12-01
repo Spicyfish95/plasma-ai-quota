@@ -97,6 +97,8 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 `0.3.101` 修复在 Codex 和 Antigravity 中切换历史会话时会话统计与工具栏 HUD 不更新的问题：`session_usage.py` 通过本地 CDP `/json/list`（仅单次轻量 HTTP 请求，无需建立 WebSocket）读取当前浏览会话——Antigravity 直接提取 URL 中的 `/c/<uuid>`，Codex 读取当前页面标题（并支持由 Plasma 窗口标题 `--title` 兜底）优先匹配对应会话；`main.qml` 监听 KWin 窗口标题变化，切换会话时立即重置轮询退避并触发刷新。已通过新增切换会话单元测试、`qmllint`、`py_compile` 以及本机运行中的 Codex 与 Antigravity 实测验证。
 
+`0.3.102` 性能排查与竞态修复：`antigravity_hud.js` 的 `MutationObserver` 在 Codex 已挂载 HUD 且工具栏未变化、无新建聊天图标时直接短路返回，消除流式输出期间每条 DOM 变更触发的 `querySelectorAll` 与 `getBoundingClientRect` 强制布局回流（版本标记升级至 `centered-v7`）；`antigravity_i18n.py` 新增默认调试端口直连快路径 `list_app_targets()` 并在 `/proc` 扫描前先按原始字节过滤进程名，避免每次 2 秒轮询重复扫描全部进程；`main.qml` 切换窗口标题时取消正在进行的旧会话查询再立即发起新查询，修复轮询进行中切换会话偶发丢更新的竞态。已通过单元测试、`node --check`、`py_compile` 与 `qmllint` 检查。
+
 小部件在左下角以相同的格式显示 Codex 和 Antigravity 的会话标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。Token 数使用 K、M、B 缩写，缺少数据的指标显示 `—`。
 
 应用窗口已打开且开启对应账户的自动刷新时，面板左下角会话栏可见或已启用对应客户端的工具栏会话信息，小部件才会定期只读查询本机数据。已有统计时默认每两秒检查一次，可在「账户刷新」分别调为 2–60 秒。会话记录无变化时会自动延长轮询间隔，无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。

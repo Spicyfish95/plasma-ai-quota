@@ -446,8 +446,12 @@
             if (remountTimer || !window.__agyQuotaLastUsage)
                 return;
             const hrefChanged = window.location.href !== lastHref;
-            const shouldShow = matchesCurrentConversation(window.__agyQuotaLastUsage);
             const current = document.getElementById(HUD_ID);
+            if (!hrefChanged && current && appName() === "Codex"
+                && !codexTargetChanged(current, records)
+                && !document.querySelector('[data-testid="home-icon"]'))
+                return;
+            const shouldShow = matchesCurrentConversation(window.__agyQuotaLastUsage);
             if (!hrefChanged && (shouldShow ? (current && !codexTargetChanged(current, records)) : !current))
                 return;
             lastHref = window.location.href;
@@ -475,7 +479,7 @@
 
     window.__agyQuotaUpdateHud = renderHud;
     if (appName() === "Codex")
-        window.__agyQuotaCodexStatusRow = "centered-v6";
+        window.__agyQuotaCodexStatusRow = "centered-v7";
     if (window.__agyQuotaLastUsage)
         renderHud(window.__agyQuotaLastUsage);
 })();

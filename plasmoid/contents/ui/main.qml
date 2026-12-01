@@ -482,6 +482,17 @@ PlasmoidItem {
             if (root.refreshMinutes("antigravity") < 0)
                 root.antigravityStarting = false;
         }
+        function onAntigravityShowHudChanged() {
+            if (!root.antigravityWindowOpen || !root.settings.antigravityLiveTranslate)
+                return;
+            antigravityHudSync.cancel();
+            if (root.settings.antigravityShowHud) {
+                if (root.sessionUsages.antigravity)
+                    root.pushAntigravityHud(root.sessionUsages.antigravity);
+            } else {
+                antigravityHudSync.start(root.command("antigravity_i18n.py", ["hud", root.antigravityLang, "--usage", "null"]));
+            }
+        }
     }
 
     Timer {
@@ -571,7 +582,8 @@ PlasmoidItem {
     }
 
     function pushAntigravityHud(usage) {
-        if (!antigravityWindowOpen || !settings.antigravityLiveTranslate || antigravityI18n.active || antigravityHudSync.active)
+        if (!antigravityWindowOpen || !settings.antigravityLiveTranslate || !settings.antigravityShowHud
+            || antigravityI18n.active || antigravityHudSync.active)
             return;
         const args = usage ? ["hud", antigravityLang, "--usage", JSON.stringify(usage)] : ["ensure", antigravityLang];
         antigravityHudSync.start(command("antigravity_i18n.py", args));
@@ -991,7 +1003,8 @@ PlasmoidItem {
         SessionPoller {
             providerId: "antigravity"
             seconds: root.settings.antigravitySessionSeconds
-            running: panel.visible && (root.settings.showSessionBar || root.settings.antigravityLiveTranslate)
+            running: panel.visible
+                && (root.settings.showSessionBar || (root.settings.antigravityLiveTranslate && root.settings.antigravityShowHud))
                 && root.antigravitySignedIn && root.refreshMinutes("antigravity") > 0
         }
 

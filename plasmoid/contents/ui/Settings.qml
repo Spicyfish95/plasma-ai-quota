@@ -20,6 +20,7 @@ Controls.ScrollView {
     property alias cfg_antigravitySessionSeconds: antigravitySessionInterval.value
     property alias cfg_antigravityLiveTranslate: antigravityLiveTranslate.checked
     property string cfg_antigravityLanguage: "zh"
+    property alias cfg_antigravityShowHud: antigravityShowHud.checked
     property alias cfg_showSessionBar: showSessionBar.checked
     property int cfg_quotaStyle: 0
     property alias cfg_resetDisplay: resetDisplay.currentIndex
@@ -102,6 +103,11 @@ Controls.ScrollView {
             id: antigravityLiveTranslate
             Layout.topMargin: Kirigami.Units.smallSpacing
             text: page.tr("Enable live EN/ZH switching when launching Antigravity", "从小部件启动 Antigravity 时启用实时中英切换")
+        }
+        Controls.CheckBox {
+            id: antigravityShowHud
+            enabled: antigravityLiveTranslate.checked
+            text: page.tr("Show session info in Antigravity toolbar", "在 Antigravity 工具栏显示会话信息")
         }
         OptionGrid {
             enabled: antigravityLiveTranslate.checked

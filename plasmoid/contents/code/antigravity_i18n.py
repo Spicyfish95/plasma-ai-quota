@@ -221,13 +221,13 @@ def is_injected(ws_url):
                 and responses[0].get("result", {}).get("value") is True)
 
 
-def apply_language(port, lang, *, force_lang=False, only_if_missing=False, usage=None):
+def apply_language(port, lang, *, force_lang=False, only_if_missing=False, send_hud=False, usage=None):
     targets = [target for target in list_targets(port) if is_target_page(target)]
     if not targets:
         return 0
     script = None
     hud_expr = (f"if (typeof window.__agyQuotaUpdateHud === 'function') window.__agyQuotaUpdateHud({json.dumps(usage, ensure_ascii=False)});"
-                if usage is not None else None)
+                if send_hud else None)
     applied = 0
     for target in targets:
         ws_url = target["webSocketDebuggerUrl"]
@@ -319,7 +319,7 @@ def main():
                           **({} if applied > 0 else {"error": "no_targets"})}
             else:
                 usage = json.loads(args.usage) if args.usage else None
-                applied = apply_language(port, args.lang, only_if_missing=True, usage=usage)
+                applied = apply_language(port, args.lang, only_if_missing=True, send_hud=True, usage=usage)
                 result = {"ok": applied > 0, "lang": args.lang, "port": port, "targets": applied,
                           **({} if applied > 0 else {"error": "no_targets"})}
     except (OSError, ValueError, urllib.error.URLError):

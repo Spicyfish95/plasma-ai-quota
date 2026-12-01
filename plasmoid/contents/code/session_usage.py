@@ -332,25 +332,35 @@ def read_codex_usage(path, cursor=None):
 def codex_session(home, known_revision=None, cursor=None):
     with open_readonly(home / "state_5.sqlite") as database:
         columns = {column[1] for column in database.execute("PRAGMA table_info(threads)")}
+        id_column = "id" if "id" in columns else "NULL"
         name_column = "name" if "name" in columns else "NULL"
         order = "updated_at DESC, updated_at_ms DESC" if "updated_at_ms" in columns else "updated_at DESC"
         candidates = database.execute(
-            f"SELECT rollout_path, title, {name_column} FROM threads WHERE archived = 0 AND agent_role IS NULL "
+            f"SELECT {id_column}, rollout_path, title, {name_column} FROM threads WHERE archived = 0 AND agent_role IS NULL "
             """AND source NOT LIKE '%"subagent"%' """
             f"ORDER BY {order} LIMIT 20"
         ).fetchall()
     next_cursor = {}
+    thread_ids = {}
+    candidate_rows = []
+    for thread_id, path, title, name in candidates:
+        if not path:
+            continue
+        file_path = Path(path)
+        if thread_id:
+            thread_ids[file_path] = str(thread_id).strip()
+        candidate_rows.append((file_path, (name or "").strip() or (title or "").strip()))
 
     def read(path):
         # A newer empty candidate must not discard the selected session's cursor.
         next_cursor.clear()
         next_cursor.update(cursor or {})
-        return read_codex_usage(path, next_cursor)
+        usage = read_codex_usage(path, next_cursor) if known_revision is not None else read_codex_usage(path)
+        if usage is not None and path in thread_ids:
+            usage = dict(usage, id=thread_ids[path])
+        return usage
 
-    result = pick_session(
-        ((Path(path), (name or "").strip() or (title or "").strip()) for path, title, name in candidates if path),
-        read if known_revision is not None else read_codex_usage, known_revision,
-    )
+    result = pick_session(candidate_rows, read, known_revision)
     if known_revision is not None and result.get("usage"):
         result["cursor"] = json.dumps(next_cursor, separators=(",", ":"))
     return result

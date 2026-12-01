@@ -202,8 +202,15 @@
         if (!usage)
             return false;
         const path = window.location.pathname || "";
-        if (appName() === "Codex")
-            return path !== "/" && !/\/new\/?$/i.test(path);
+        if (appName() === "Codex") {
+            const route = (window.location.hash || "").replace(/^#/, "") || path;
+            const match = route.match(/\/(?:local|c|thread)\/([0-9a-f-]{36})/i);
+            if (!match)
+                return false;
+            if (usage.id && match[1].toLowerCase() !== String(usage.id).toLowerCase())
+                return false;
+            return true;
+        }
         const match = path.match(/\/c\/([0-9a-f-]{36})/i);
         if (!match)
             return false;
@@ -406,6 +413,10 @@
             if (pop)
                 pop.style.display = "none";
         });
+        window.addEventListener("hashchange", () => {
+            if (window.__agyQuotaLastUsage && typeof window.__agyQuotaUpdateHud === "function")
+                window.__agyQuotaUpdateHud(window.__agyQuotaLastUsage);
+        });
     }
 
     if (window.__agyQuotaHudObserver) {
@@ -448,7 +459,7 @@
 
     window.__agyQuotaUpdateHud = renderHud;
     if (appName() === "Codex")
-        window.__agyQuotaCodexStatusRow = "centered-v2";
+        window.__agyQuotaCodexStatusRow = "centered-v3";
     if (window.__agyQuotaLastUsage)
         renderHud(window.__agyQuotaLastUsage);
 })();

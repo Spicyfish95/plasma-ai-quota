@@ -198,14 +198,39 @@
             ).join("");
     }
 
+    function codexHasConversation() {
+        if (document.querySelector('[data-testid="home-icon"]'))
+            return false;
+        let input = codexTarget?.input?.isConnected ? codexTarget.input : null;
+        if (!input) {
+            for (const el of document.querySelectorAll('[contenteditable="true"], textarea')) {
+                const r = el.getBoundingClientRect();
+                if (r.width > 120 && r.height > 14 && r.bottom > window.innerHeight * 0.45) {
+                    input = el;
+                    break;
+                }
+            }
+        }
+        if (!input)
+            return false;
+        const inputRect = input.getBoundingClientRect();
+        for (const el of document.querySelectorAll("p, pre, blockquote, [class*='markdown'], [class*='prose']")) {
+            if (input.contains(el) || el.contains(input))
+                continue;
+            const r = el.getBoundingClientRect();
+            if (r.width > 40 && r.height > 10 && r.left >= inputRect.left - 80 && r.right <= inputRect.right + 80
+                && r.top > 40 && r.bottom < inputRect.top - 5)
+                return true;
+        }
+        return false;
+    }
+
     function matchesCurrentConversation(usage) {
         if (!usage)
             return false;
+        if (appName() === "Codex")
+            return codexHasConversation();
         const path = window.location.pathname || "";
-        if (appName() === "Codex") {
-            const route = path + " " + (window.location.hash || "").replace(/^#/, "");
-            return /\/(?:local|c|ca|remote|thread)\/[^/?#\s]+/i.test(route);
-        }
         const match = path.match(/\/c\/([0-9a-f-]{36})/i);
         if (!match)
             return false;
@@ -454,7 +479,7 @@
 
     window.__agyQuotaUpdateHud = renderHud;
     if (appName() === "Codex")
-        window.__agyQuotaCodexStatusRow = "centered-v5";
+        window.__agyQuotaCodexStatusRow = "centered-v6";
     if (window.__agyQuotaLastUsage)
         renderHud(window.__agyQuotaLastUsage);
 })();

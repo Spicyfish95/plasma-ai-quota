@@ -89,6 +89,8 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 `0.3.97` 修复关闭后重开 Antigravity 偶发变回英文的问题：`scan_app_processes()` 判定主进程存活时排除 `--type=` 与 `--import=`（如 `sidecar_sdk` 后台 Node 进程），避免残留 sidecar 被误判为无调试端口的主窗口而回退到 `kstart` 丢弃 `--remote-debugging-port`。已通过进程过滤测试与 `py_compile` 检查。
 
+`0.3.98` 修复 Codex 会话内不显示 HUD 的问题：Codex 对话路由使用前端 `clientThreadId`（`/local/<clientThreadId>`），不再与 `state_5.sqlite` 的 `threads.id` 做强一致比对，同时检查 `pathname` 与 `hash` 命中 `/local/`、`/c/`、`/ca/`、`/remote/`、`/thread/` 即显示，新建聊天与设置页仍自动隐藏（版本标记升级至 `centered-v5`）。已通过 8 组路由用例、`node --check` 与 `py_compile` 检查。
+
 小部件在左下角以相同的格式显示 Codex 和 Antigravity 的会话标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。Token 数使用 K、M、B 缩写，缺少数据的指标显示 `—`。
 
 应用窗口已打开且开启对应账户的自动刷新时，面板左下角会话栏可见或已启用对应客户端的工具栏会话信息，小部件才会定期只读查询本机数据。已有统计时默认每两秒检查一次，可在「账户刷新」分别调为 2–60 秒。会话记录无变化时会自动延长轮询间隔，无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。

@@ -578,13 +578,26 @@ PlasmoidItem {
 
     ExecutableRequest {
         id: antigravityHudSync
+        property var pendingUsage: null
         timeout: 12000
+        onCompleted: {
+            if (pendingUsage !== null) {
+                const next = pendingUsage;
+                pendingUsage = null;
+                root.pushAntigravityHud(next);
+            }
+        }
     }
 
     function pushAntigravityHud(usage) {
-        if (!antigravityWindowOpen || !settings.antigravityLiveTranslate || !settings.antigravityShowHud
-            || antigravityI18n.active || antigravityHudSync.active)
+        if (!antigravityWindowOpen || !settings.antigravityLiveTranslate || !settings.antigravityShowHud)
             return;
+        if (antigravityI18n.active || antigravityHudSync.active) {
+            if (usage)
+                antigravityHudSync.pendingUsage = usage;
+            return;
+        }
+        antigravityHudSync.pendingUsage = null;
         const args = usage ? ["hud", antigravityLang, "--usage", JSON.stringify(usage)] : ["ensure", antigravityLang];
         antigravityHudSync.start(command("antigravity_i18n.py", args));
     }
@@ -599,6 +612,11 @@ PlasmoidItem {
             }
             if (result.ok) {
                 root.antigravityI18nError = "";
+                if (antigravityHudSync.pendingUsage !== null) {
+                    const next = antigravityHudSync.pendingUsage;
+                    antigravityHudSync.pendingUsage = null;
+                    root.pushAntigravityHud(next);
+                }
                 return;
             }
             if (result.error === "no_cdp" || result.error === "restart_needed") {

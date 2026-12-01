@@ -77,12 +77,14 @@
         const container = inlineTarget || document.querySelector('[data-testid="agent-input-box"]');
         const existing = document.getElementById(HUD_ID);
         if (!usage || !container) {
+            const pop = document.getElementById(POPOVER_ID);
             if (!usage) {
                 if (existing)
                     existing.remove();
-                const pop = document.getElementById(POPOVER_ID);
                 if (pop)
                     pop.remove();
+            } else if (pop) {
+                pop.style.display = "none";
             }
             return;
         }
@@ -217,6 +219,27 @@
                 `</svg>` +
                 `<span>${escapeHtml(pct)}</span>` +
             `</span>`;
+    }
+
+    if (!window.__agyQuotaBlurBound) {
+        window.__agyQuotaBlurBound = true;
+        window.addEventListener("blur", () => {
+            const pop = document.getElementById(POPOVER_ID);
+            if (pop)
+                pop.style.display = "none";
+        });
+    }
+
+    if (typeof window.__antigravityZhSetLang === "function" && !window.__antigravityZhSetLang.__agyHudWrapped) {
+        const originalSetLang = window.__antigravityZhSetLang;
+        const wrappedSetLang = function (lang) {
+            const result = originalSetLang.apply(this, arguments);
+            if (window.__agyQuotaLastUsage && typeof window.__agyQuotaUpdateHud === "function")
+                window.__agyQuotaUpdateHud(window.__agyQuotaLastUsage);
+            return result;
+        };
+        wrappedSetLang.__agyHudWrapped = true;
+        window.__antigravityZhSetLang = wrappedSetLang;
     }
 
     window.__agyQuotaUpdateHud = renderHud;

@@ -71,16 +71,6 @@ def is_target_page(target):
     )
 
 
-def _recv_exact(sock, size):
-    chunks = bytearray()
-    while len(chunks) < size:
-        chunk = sock.recv(size - len(chunks))
-        if not chunk:
-            raise OSError("WebSocket closed")
-        chunks.extend(chunk)
-    return bytes(chunks)
-
-
 def _ws_send_text(sock, text):
     payload = text.encode("utf-8")
     mask = os.urandom(4)
@@ -95,32 +85,50 @@ def _ws_send_text(sock, text):
         header.append(0x80 | 127)
         header.extend(struct.pack("!Q", length))
     header.extend(mask)
-    repeated = (mask * (length // 4 + 1))[:length]
-    masked = bytes(a ^ b for a, b in zip(payload, repeated))
-    sock.sendall(bytes(header) + masked)
+    if length:
+        repeated = (mask * (length // 4 + 1))[:length]
+        masked = (int.from_bytes(payload, "little") ^ int.from_bytes(repeated, "little")).to_bytes(length, "little")
+        sock.sendall(bytes(header) + masked)
+    else:
+        sock.sendall(bytes(header))
 
 
-def _ws_recv_text(sock):
+def _ws_recv_text(sock, leftover):
+    def read_exact(size):
+        while len(leftover) < size:
+            chunk = sock.recv(max(4096, size - len(leftover)))
+            if not chunk:
+                raise OSError("WebSocket closed")
+            leftover.extend(chunk)
+        result = bytes(leftover[:size])
+        del leftover[:size]
+        return result
+
+    fragments = bytearray()
     while True:
-        first, second = _recv_exact(sock, 2)
+        first, second = read_exact(2)
+        fin = (first & 0x80) != 0
         opcode = first & 0x0F
         masked = (second & 0x80) != 0
         length = second & 0x7F
         if length == 126:
-            length = struct.unpack("!H", _recv_exact(sock, 2))[0]
+            length = struct.unpack("!H", read_exact(2))[0]
         elif length == 127:
-            length = struct.unpack("!Q", _recv_exact(sock, 8))[0]
-        mask = _recv_exact(sock, 4) if masked else b""
-        payload = _recv_exact(sock, length) if length else b""
-        if masked:
-            payload = bytes(byte ^ mask[index & 3] for index, byte in enumerate(payload))
+            length = struct.unpack("!Q", read_exact(8))[0]
+        mask = read_exact(4) if masked else b""
+        payload = read_exact(length) if length else b""
+        if masked and length:
+            repeated = (mask * (length // 4 + 1))[:length]
+            payload = (int.from_bytes(payload, "little") ^ int.from_bytes(repeated, "little")).to_bytes(length, "little")
         if opcode == 0x8:
             raise OSError("WebSocket closed by peer")
         if opcode == 0x9:
             sock.sendall(b"\x8a\x80" + os.urandom(4))
             continue
         if opcode in (0x1, 0x0):
-            return payload.decode("utf-8", errors="replace")
+            fragments.extend(payload)
+            if fin:
+                return fragments.decode("utf-8", errors="replace")
 
 
 def cdp_eval(ws_url, expressions, timeout=5.0):
@@ -149,17 +157,19 @@ def cdp_eval(ws_url, expressions, timeout=5.0):
             header += chunk
             if len(header) > 16384:
                 raise OSError("Handshake header too large")
+        head, _, trailing = header.partition(b"\r\n\r\n")
         accept = base64.b64encode(
             hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("ascii")).digest()
         ).decode("ascii")
-        if f"sec-websocket-accept: {accept}".lower() not in header.decode("latin1").lower():
+        if f"sec-websocket-accept: {accept}".lower() not in head.decode("latin1").lower():
             raise OSError("Invalid WebSocket accept")
+        leftover = bytearray(trailing)
 
         for req_id, (method, params) in enumerate(expressions, start=1):
             _ws_send_text(sock, json.dumps({"id": req_id, "method": method, "params": params}))
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
-                message = json.loads(_ws_recv_text(sock))
+                message = json.loads(_ws_recv_text(sock, leftover))
                 if message.get("id") == req_id:
                     break
 
@@ -250,7 +260,8 @@ def launch_with_cdp(lang, port):
         start_new_session=True,
     )
     applied = wait_and_apply(port, lang, timeout=15.0)
-    return {"ok": True, "lang": lang, "port": port, "targets": applied}
+    return {"ok": applied > 0, "lang": lang, "port": port, "targets": applied,
+            **({} if applied > 0 else {"error": "no_targets"})}
 
 
 def main():

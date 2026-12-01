@@ -525,9 +525,9 @@ PlasmoidItem {
                 const windowIndex = index(row, 0);
                 if (!matchesApp(windowIndex, app))
                     continue;
+                requestActivate(windowIndex);
                 if (!data(windowIndex, TaskManager.AbstractTasksModel.IsMaximized))
                     requestToggleMaximized(windowIndex);
-                requestActivate(windowIndex);
                 return true;
             }
             return false;

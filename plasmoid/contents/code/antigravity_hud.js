@@ -433,10 +433,6 @@
             if (pop)
                 pop.style.display = "none";
         });
-        window.addEventListener("hashchange", () => {
-            if (window.__agyQuotaLastUsage && typeof window.__agyQuotaUpdateHud === "function")
-                window.__agyQuotaUpdateHud(window.__agyQuotaLastUsage);
-        });
     }
 
     if (window.__agyQuotaHudObserver) {

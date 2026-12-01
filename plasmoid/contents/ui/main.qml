@@ -135,9 +135,9 @@ PlasmoidItem {
         if (value === undefined || value === null)
             return "—";
         if (value >= 1000000000)
-            return Number((value / 1000000000).toFixed(1)) + "B";
+            return Number((value / 1000000000).toFixed(2)) + "B";
         if (value >= 1000000)
-            return Number((value / 1000000).toFixed(1)) + "M";
+            return Number((value / 1000000).toFixed(2)) + "M";
         if (value >= 1000)
             return Number((value / 1000).toFixed(1)) + "K";
         return String(value);
@@ -715,8 +715,22 @@ PlasmoidItem {
         readonly property string rateText: usage && usage.rate !== null
             ? (usage.estimatedRate ? "~" : "") + Number(usage.rate.toFixed(1)) + " tok/s" : "— tok/s"
         readonly property string cacheText: usage && usage.cacheHit !== null
-            ? root.formatPercent(Math.round(usage.cacheHit * 100)) : "—"
+            ? root.formatPercent(Number((usage.cacheHit * 100).toFixed(1))) : "—"
+        readonly property string totalText: usage ? root.compactTokens(usage.total) + " tok" : "—"
+        readonly property string progressText: {
+            if (!usage)
+                return "";
+            const parts = [];
+            if (usage.turns > 0)
+                parts.push(usage.turns + root.tr(" turns", " 轮"));
+            if (usage.steps > 0)
+                parts.push(usage.steps + root.tr(" steps", " 步"));
+            return parts.join(" ");
+        }
+        readonly property string summaryLine: (progressText ? progressText + " · " : "")
+            + rateText + " · " + totalText + " · " + root.tr("Cache ", "缓存命中 ") + cacheText
         readonly property var detailRows: usage ? [
+            ...(progressText ? [[root.tr("Progress", "对话进度"), progressText]] : []),
             [root.tr("Context", "上下文"), contextText + " tok"],
             [root.tr("Output rate", "输出速率"), rateText],
             [root.tr("Cache hit", "缓存命中"), cacheText],
@@ -756,17 +770,18 @@ PlasmoidItem {
                 spacing: Kirigami.Units.smallSpacing
 
                 PlasmaComponents.Label {
-                    text: root.tr("Context", "上下文")
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: badge.summaryLine
                     color: root.panelForeground
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    elide: Text.ElideRight
                 }
 
                 Rectangle {
                     id: contextTrack
                     visible: badge.hasCapacity
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
                     Layout.preferredHeight: Math.max(4, Kirigami.Units.smallSpacing)
                     radius: height / 2
                     color: Qt.alpha(root.panelForeground, 0.16)
@@ -784,17 +799,9 @@ PlasmoidItem {
 
                 PlasmaComponents.Label {
                     text: badge.contextPercent
-                    color: root.panelForeground
+                    color: root.progressColor
+                    font.bold: true
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
-                }
-
-                PlasmaComponents.Label {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    text: "· " + badge.rateText + " · " + root.tr("Cache ", "缓存 ") + badge.cacheText
-                    color: root.panelForeground
-                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                    elide: Text.ElideRight
                 }
             }
         }

@@ -127,8 +127,12 @@ def summarize(database):
     if not capacity and not reference and models[latest]:
         reference = next((record[2] or record[3] for index, record in reversed(requests.items())
                           if models[index] == models[latest] and (record[2] or record[3])), None)
+    total_steps, total_turns = database.execute(
+        "SELECT COUNT(*), COALESCE(SUM(CASE WHEN step_type = 14 THEN 1 ELSE 0 END), 0) FROM steps"
+    ).fetchone()
     return {"context": latest_input + latest_write + latest_read, "capacity": capacity or reference,
             "estimatedCapacity": not capacity and reference is not None,
+            "turns": count(total_turns), "steps": count(total_steps),
             "total": total_input + output, "rawInput": raw_input, "output": output,
             "cacheRead": cache_read, "cacheWrite": cache_write,
             "cacheHit": cache_read / total_input if total_input else None,
@@ -213,6 +217,8 @@ def codex_rollout_usage(stream):
     previous_output = None
     turn = None
     turn_output = 0
+    turns = 0
+    steps = 0
     rate = None
     for line in stream:
         if not any(event in line for event in (b'"token_count"', b'"task_started"', b'"task_complete"')):
@@ -230,6 +236,7 @@ def codex_rollout_usage(stream):
         if kind == "task_started":
             turn = payload.get("turn_id")
             turn_output = 0
+            turns += 1
         elif kind == "task_complete":
             duration = count(payload.get("duration_ms"))
             first_token = count(payload.get("time_to_first_token_ms"))
@@ -243,6 +250,7 @@ def codex_rollout_usage(stream):
             last = usage.get("last_token_usage")
             if not isinstance(total, dict) or not isinstance(last, dict):
                 continue
+            steps += 1
             info = usage
             output = count(total.get("output_tokens"))
             if turn:
@@ -262,6 +270,7 @@ def codex_rollout_usage(stream):
     cache_write = min(input_tokens - cache_read, count(written))
     return {"context": count(last.get("input_tokens")) + count(last.get("output_tokens")),
             "capacity": count(info.get("model_context_window")), "estimatedCapacity": False,
+            "turns": turns, "steps": steps,
             "total": input_tokens + output_tokens, "rawInput": input_tokens - cache_read - cache_write,
             "cacheRead": cache_read if cached is not None else None,
             "cacheWrite": cache_write if written is not None else None, "output": output_tokens,

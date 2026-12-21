@@ -22,6 +22,7 @@ Controls.ScrollView {
     property alias cfg_antigravityLiveTranslate: antigravityLiveTranslate.checked
     property string cfg_antigravityLanguage: "zh"
     property alias cfg_antigravityShowHud: antigravityShowHud.checked
+    property alias cfg_antigravityAutoUpdate: antigravityAutoUpdate.checked
     property alias cfg_showSessionBar: showSessionBar.checked
     property int cfg_quotaStyle: 0
     property alias cfg_resetDisplay: resetDisplay.currentIndex
@@ -149,6 +150,15 @@ Controls.ScrollView {
                 id: antigravityShowHud
                 enabled: antigravityLiveTranslate.checked
                 text: page.tr("Show inside Antigravity toolbar", "在 Antigravity 输入框工具栏显示")
+            }
+            FormLabel {
+                text: page.tr("Translation updates", "汉化词库更新")
+                enabled: antigravityLiveTranslate.checked
+            }
+            Controls.CheckBox {
+                id: antigravityAutoUpdate
+                enabled: antigravityLiveTranslate.checked
+                text: page.tr("Check Antigravity-Hans upstream daily and update automatically", "每日检查 Antigravity-Hans 上游并自动更新")
             }
         }
 

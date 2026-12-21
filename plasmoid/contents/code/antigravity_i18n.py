@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -18,6 +19,9 @@ DEFAULT_CDP_PORT = 19222
 DEFAULT_CODEX_CDP_PORT = 19223
 OVERLAY_PATH = Path(__file__).resolve().with_name("antigravity_overlay.js")
 HUD_PATH = Path(__file__).resolve().with_name("antigravity_hud.js")
+OVERLAY_VERSION_PATH = Path(__file__).resolve().with_name("antigravity_overlay.version")
+UPSTREAM_RAW = "https://raw.githubusercontent.com/yuexps/Antigravity-Hans/main/"
+UPDATE_INTERVAL_SECONDS = 24 * 3600
 LINKS_PATH = Path(__file__).resolve().with_name("antigravity_links.js")
 LINKS_VERSION = "links-v1"
 OPEN_BINDING = "agyQuotaOpen"
@@ -217,6 +221,76 @@ def cdp_eval(ws_url, expressions, timeout=5.0):
         return results
 
 
+def config_dir():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "plasma-ai-quota"
+
+
+def parse_version(text):
+    return tuple(int(part) for part in re.findall(r"\d+", text))
+
+
+def read_cached_meta():
+    try:
+        data = json.loads((config_dir() / "antigravity-overlay" / "meta.json").read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def active_overlay():
+    """Return (path, version): the downloaded upstream overlay if newer than the bundled one."""
+    bundled = OVERLAY_VERSION_PATH.read_text(encoding="utf-8").strip()
+    cached = config_dir() / "antigravity-overlay" / "overlay.js"
+    version = str(read_cached_meta().get("version", ""))
+    if version and cached.is_file() and parse_version(version) > parse_version(bundled):
+        return cached, version
+    return OVERLAY_PATH, bundled
+
+
+def fetch_upstream(name, limit):
+    opener = urllib.request.build_opener()
+    with opener.open(urllib.request.Request(UPSTREAM_RAW + name, headers={"User-Agent": "plasma-ai-quota"}), timeout=20) as response:
+        return response.read(limit)
+
+
+def valid_overlay(source):
+    if len(source) < 100_000 or not source.startswith("(() =>") or "__antigravityZhPatchInstalled" not in source:
+        return False
+    node = shutil.which("node")
+    if node is None:
+        return True
+    return subprocess.run([node, "--check", "-"], input=source.encode("utf-8"),
+                          capture_output=True, timeout=20).returncode == 0
+
+
+def write_atomic(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_bytes(data)
+    os.replace(temporary, path)
+
+
+def check_overlay_update(force=False):
+    """Check upstream Antigravity-Hans for a newer overlay and cache it. Returns a status dict."""
+    meta = read_cached_meta()
+    current = active_overlay()[1]
+    if not force and time.time() - float(meta.get("checked_at", 0)) < UPDATE_INTERVAL_SECONDS:
+        return {"status": "skipped", "current": current}
+    latest = fetch_upstream("VERSION", 64).decode("utf-8").strip()
+    if not re.fullmatch(r"v?\d+(\.\d+)*", latest):
+        raise ValueError("bad upstream version")
+    meta_path = config_dir() / "antigravity-overlay" / "meta.json"
+    if parse_version(latest) <= parse_version(current):
+        write_atomic(meta_path, json.dumps({**meta, "checked_at": time.time()}).encode("utf-8"))
+        return {"status": "current", "current": current, "latest": latest}
+    source = fetch_upstream("resources/antigravity-hans-overlay.js", 5_000_000).decode("utf-8")
+    if not valid_overlay(source):
+        raise ValueError("invalid upstream overlay")
+    write_atomic(meta_path.with_name("overlay.js"), source.encode("utf-8"))
+    write_atomic(meta_path, json.dumps({"version": latest, "checked_at": time.time()}).encode("utf-8"))
+    return {"status": "updated", "current": current, "latest": latest}
+
+
 def load_extra_dict():
     config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     custom_path = config_home / "plasma-ai-quota" / "antigravity-translations.json"
@@ -228,7 +302,7 @@ def load_extra_dict():
 
 
 def build_script(lang, *, force_lang=False):
-    overlay = OVERLAY_PATH.read_text(encoding="utf-8")
+    overlay = active_overlay()[0].read_text(encoding="utf-8")
     hud = HUD_PATH.read_text(encoding="utf-8")
     links = LINKS_PATH.read_text(encoding="utf-8")
     custom_pairs = [[key, value] for key, value in load_extra_dict().items()
@@ -377,10 +451,11 @@ def apply_codex_hud(port, usage):
 
 def main():
     parser = argparse.ArgumentParser(description="Launch Antigravity with live EN/ZH UI switching")
-    parser.add_argument("action", choices=("launch", "set", "ensure", "hud", "codex-hud"))
+    parser.add_argument("action", choices=("launch", "set", "ensure", "hud", "codex-hud", "update"))
     parser.add_argument("lang", nargs="?", choices=("zh", "en"), default="zh")
     parser.add_argument("--port", type=int, default=DEFAULT_CDP_PORT)
     parser.add_argument("--usage", help="JSON session usage payload for in-app HUD")
+    parser.add_argument("--force", action="store_true", help="check upstream even if checked recently")
     parser.add_argument("--request-id", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
@@ -394,6 +469,11 @@ def main():
                 applied = apply_codex_hud(port, usage)
                 result = {"ok": applied > 0, "port": port, "targets": applied,
                           **({} if applied > 0 else {"error": "no_targets"})}
+        elif args.action == "update":
+            result = {"ok": True, **check_overlay_update(args.force)}
+            port = find_cdp_port()
+            if result["status"] == "updated" and port is not None:
+                apply_language(port, args.lang)
         elif args.action == "launch":
             result = launch_with_cdp(args.lang, args.port)
         else:
@@ -413,8 +493,8 @@ def main():
                 applied = apply_language(port, args.lang, only_if_missing=True, send_hud=True, usage=usage)
                 result = {"ok": applied > 0, "lang": args.lang, "port": port, "targets": applied,
                           **({} if applied > 0 else {"error": "no_targets"})}
-    except (OSError, ValueError, urllib.error.URLError):
-        result = {"ok": False, "error": "cdp_error"}
+    except (OSError, ValueError, urllib.error.URLError, subprocess.SubprocessError):
+        result = {"ok": False, "error": "update_error" if args.action == "update" else "cdp_error"}
     print(json.dumps(result, ensure_ascii=True))
 
 

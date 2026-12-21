@@ -223,7 +223,6 @@ def build_script(lang, *, force_lang=False):
     custom_pairs = [[key, value] for key, value in load_extra_dict().items()
                     if isinstance(key, str) and isinstance(value, str) and key.strip()]
     prelude = (
-        "window.__antigravityHansEntryPos = 'floating';\n"
         f"window.__antigravityZhCustom = {json.dumps(custom_pairs, ensure_ascii=False)};\n"
         + (
             f"try {{ window.localStorage?.setItem('antigravityHansLang', {json.dumps(lang)}); }} catch (_e) {{}}\n"

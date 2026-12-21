@@ -105,7 +105,7 @@ The bottom-left of the widget shows, in one format for Codex and Antigravity, th
 Based on the zero-patch approach of [Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans) (MIT License): no app files are modified and no background daemon stays resident.
 
 1. Under **General → Account refresh**, enable "Enable live EN/ZH switching when launching Antigravity from the widget" and set the default language.
-2. When Antigravity is launched from the widget, a debug port is opened on `127.0.0.1` only and the translation script is injected on demand. A draggable "中 / EN" floating button appears at the window's bottom right (position remembered).
+2. When Antigravity is launched from the widget, a debug port is opened on `127.0.0.1` only and the translation script is injected on demand. As upstream, the "中 / EN" button is shown in the window title bar by default: click to switch language, double-click or right-click for options, where it can be changed to a draggable floating button at the bottom right; narrow windows or those without a usable title bar fall back to the floating button automatically.
 3. English mode disconnects the `MutationObserver` for zero overhead; Chinese mode renders incrementally in batches and skips editors, terminals and code blocks.
 4. With "Show session info in Antigravity toolbar" on (default), a session HUD appears in the composer footer toolbar with a hover detail card; it is re-injected automatically after the window reopens or the server restarts.
 

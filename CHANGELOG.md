@@ -127,3 +127,5 @@
 `0.3.102` 性能排查与竞态修复：`antigravity_hud.js` 的 `MutationObserver` 在 Codex 已挂载 HUD 且工具栏未变化、无新建聊天图标时直接短路返回，消除流式输出期间每条 DOM 变更触发的 `querySelectorAll` 与 `getBoundingClientRect` 强制布局回流（版本标记升级至 `centered-v7`）；`antigravity_i18n.py` 新增默认调试端口直连快路径 `list_app_targets()` 并在 `/proc` 扫描前先按原始字节过滤进程名，避免每次 2 秒轮询重复扫描全部进程；`main.qml` 切换窗口标题时取消正在进行的旧会话查询再立即发起新查询，修复轮询进行中切换会话偶发丢更新的竞态。已通过单元测试、`node --check`、`py_compile` 与 `qmllint` 检查。
 
 `0.3.103` 同步 [yuexps/Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans) `v0.5.9`（提交 `800167f`，MIT License）的 `antigravity-hans-overlay.js`，词库与渲染引擎由适配 Antigravity `2.37.0` 升级至 `2.42.0`（指纹 `app-2.42.0-20261220-r4`），新增 2.38–2.42 版本的设置页、动态提示及确认项文案。通过 `node --check` 语法检查。
+
+`0.3.104` 中英切换按钮默认显示方式与上游 Antigravity-Hans 保持一致：移除注入脚本强制的 `floating` 入口位置，默认在窗口标题栏显示「中 / EN」按钮（可在按钮选项中改为悬浮圆钮，窄窗自动回退）。已通过 `py_compile` 检查。

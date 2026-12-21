@@ -1,6 +1,6 @@
 (() => {
   if (typeof window === 'undefined') return;
-  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.42.0-20261221-local1';
+  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.42.0-20261221-local2';
   if (window.__antigravityZhPatchInstalled === true && window.__observedDocument === document && window.__antigravityZhPatchFingerprint === fingerprint) return;
   const updating = window.__antigravityZhPatchInstalled === true && window.__observedDocument === document;
   if (typeof window.__antigravityZhPatchCleanup === 'function') window.__antigravityZhPatchCleanup();
@@ -10935,18 +10935,44 @@ function translateTextValue(node) {
   }
 
   function installChromeI18nHook() {
-    const i18n = window.chrome?.i18n;
-    if (!i18n || typeof i18n.getMessage !== 'function') return;
-    const orig = i18n.__agyOrigGetMessage || i18n.getMessage.bind(i18n);
-    i18n.__agyOrigGetMessage = orig;
-    const wrapped = function (...args) {
-      const raw = orig(...args);
-      if (lang !== 'zh' || typeof raw !== 'string' || !raw) return raw;
-      return translate(raw);
+    const chromeObj = window.chrome ?? (window.chrome = {});
+    const wrapI18n = (i18n) => {
+      if (!i18n || typeof i18n.getMessage !== 'function') return i18n;
+      const orig = i18n.__agyOrigGetMessage || i18n.getMessage.bind(i18n);
+      if (i18n.getMessage.__agyWrapped) return i18n;
+      i18n.__agyOrigGetMessage = orig;
+      const wrapped = function (...args) {
+        const raw = orig(...args);
+        if (lang !== 'zh' || typeof raw !== 'string' || !raw) return raw;
+        return translate(raw);
+      };
+      wrapped.__agyWrapped = true;
+      i18n.getMessage = wrapped;
+      return i18n;
     };
-    i18n.getMessage = wrapped;
+    let current = wrapI18n(chromeObj.i18n);
+    const prevDesc = Object.getOwnPropertyDescriptor(chromeObj, 'i18n');
+    const canDefine = !prevDesc || prevDesc.configurable;
+    if (canDefine) {
+      Object.defineProperty(chromeObj, 'i18n', {
+        configurable: true,
+        enumerable: true,
+        get() { return current; },
+        set(next) { current = wrapI18n(next); },
+      });
+    }
     restoreChromeI18n = () => {
-      if (i18n.getMessage === wrapped) i18n.getMessage = orig;
+      if (current && current.__agyOrigGetMessage) {
+        current.getMessage = current.__agyOrigGetMessage;
+      }
+      if (canDefine) {
+        Object.defineProperty(chromeObj, 'i18n', {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value: current,
+        });
+      }
     };
   }
 

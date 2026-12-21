@@ -18,6 +18,9 @@ DEFAULT_CDP_PORT = 19222
 DEFAULT_CODEX_CDP_PORT = 19223
 OVERLAY_PATH = Path(__file__).resolve().with_name("antigravity_overlay.js")
 HUD_PATH = Path(__file__).resolve().with_name("antigravity_hud.js")
+LINKS_PATH = Path(__file__).resolve().with_name("antigravity_links.js")
+LINKS_VERSION = "links-v1"
+OPEN_BINDING = "agyQuotaOpen"
 
 
 def scan_app_processes(match_substr, binary_name):
@@ -161,7 +164,7 @@ def _ws_recv_text(sock, leftover):
                 return fragments.decode("utf-8", errors="replace")
 
 
-def cdp_eval(ws_url, expressions, timeout=5.0):
+def ws_connect(ws_url, timeout=5.0):
     parsed = urllib.parse.urlsplit(ws_url)
     host = parsed.hostname or "127.0.0.1"
     port = parsed.port or 80
@@ -175,8 +178,8 @@ def cdp_eval(ws_url, expressions, timeout=5.0):
         f"Sec-WebSocket-Key: {key}\r\n"
         f"Sec-WebSocket-Version: 13\r\n\r\n"
     ).encode("ascii")
-
-    with socket.create_connection((host, port), timeout=timeout) as sock:
+    sock = socket.create_connection((host, port), timeout=timeout)
+    try:
         sock.settimeout(timeout)
         sock.sendall(request)
         header = b""
@@ -193,8 +196,15 @@ def cdp_eval(ws_url, expressions, timeout=5.0):
         ).decode("ascii")
         if f"sec-websocket-accept: {accept}".lower() not in head.decode("latin1").lower():
             raise OSError("Invalid WebSocket accept")
-        leftover = bytearray(trailing)
+    except BaseException:
+        sock.close()
+        raise
+    return sock, bytearray(trailing)
 
+
+def cdp_eval(ws_url, expressions, timeout=5.0):
+    sock, leftover = ws_connect(ws_url, timeout)
+    with sock:
         results = []
         for req_id, (method, params) in enumerate(expressions, start=1):
             _ws_send_text(sock, json.dumps({"id": req_id, "method": method, "params": params}))
@@ -220,6 +230,7 @@ def load_extra_dict():
 def build_script(lang, *, force_lang=False):
     overlay = OVERLAY_PATH.read_text(encoding="utf-8")
     hud = HUD_PATH.read_text(encoding="utf-8")
+    links = LINKS_PATH.read_text(encoding="utf-8")
     custom_pairs = [[key, value] for key, value in load_extra_dict().items()
                     if isinstance(key, str) and isinstance(value, str) and key.strip()]
     prelude = (
@@ -234,14 +245,14 @@ def build_script(lang, *, force_lang=False):
         f"\nif (typeof window.__antigravityZhSetLang === 'function') window.__antigravityZhSetLang({json.dumps(lang)});\n"
         if force_lang else ""
     )
-    return prelude + overlay + "\n" + hud + postlude
+    return prelude + overlay + "\n" + hud + "\n" + links + postlude
 
 
 def try_fast_sync(ws_url, hud_expr):
     check = (
-        f"(() => {{ if (!window.__antigravityZhPatchInstalled || typeof window.__agyQuotaUpdateHud !== 'function') return false; {hud_expr} return true; }})()"
+        f"(() => {{ if (!window.__antigravityZhPatchInstalled || typeof window.__agyQuotaUpdateHud !== 'function' || window.__agyQuotaLinks !== '{LINKS_VERSION}') return false; {hud_expr} return true; }})()"
         if hud_expr else
-        "Boolean(window.__antigravityZhPatchInstalled && window.__agyQuotaUpdateHud)"
+        f"Boolean(window.__antigravityZhPatchInstalled && window.__agyQuotaUpdateHud && window.__agyQuotaLinks === '{LINKS_VERSION}')"
     )
     responses = cdp_eval(ws_url, [
         ("Runtime.evaluate", {"expression": check, "returnByValue": True, "silent": True}),
@@ -276,6 +287,9 @@ def apply_language(port, lang, *, force_lang=False, only_if_missing=False, send_
             applied += 1
         except (OSError, ValueError):
             continue
+    if applied:
+        import antigravity_opener
+        antigravity_opener.ensure_running(port)
     return applied
 
 

@@ -109,6 +109,14 @@ Based on the zero-patch approach of [Antigravity-Hans](https://github.com/yuexps
 3. English mode disconnects the `MutationObserver` for zero overhead; Chinese mode renders incrementally in batches and skips editors, terminals and code blocks.
 4. With "Show session info in Antigravity toolbar" on (default), a session HUD appears in the composer footer toolbar with a hover detail card; it is re-injected automatically after the window reopens or the server restarts.
 
+### Links and files in conversations
+
+With live EN/ZH switching enabled, web links and file/folder links in Antigravity conversations gain:
+
+- **Context menu**: files offer "Open with default app" and "Reveal in file manager"; web links offer "Open in default browser" and "Copy link". Menu language follows the EN/ZH switch.
+- **Ctrl + left click**: web links open in the system default browser; files open with the system default app and folders in the file manager; files with no associated app are revealed in the file manager instead.
+- Files are opened via `xdg-open` by a small helper, `antigravity_opener.py`, started automatically alongside the Antigravity debug port and exiting about 30 s after Antigravity closes. It only serves requests from Antigravity's main UI and opens only existing local files (`.desktop` is ignored). If the helper is not running, context-menu and Ctrl + click on files fall back to revealing them in the file manager.
+
 The dictionary is currently synced from Antigravity-Hans `v0.5.9`, targeting Antigravity `2.42.0`. To add terms, put `{"English": "中文"}` mappings in `~/.config/plasma-ai-quota/antigravity-translations.json`.
 
 ## Adding an API provider

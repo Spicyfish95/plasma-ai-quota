@@ -45,6 +45,8 @@ def reveal(path):
 
 def handle(payload):
     request = json.loads(payload)
+    if not isinstance(request, dict):
+        return
     path = local_path(str(request.get("url") or ""))
     if path is None:
         return

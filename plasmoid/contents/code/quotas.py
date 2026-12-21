@@ -1,5 +1,7 @@
 import argparse
 import concurrent.futures
+import contextlib
+import http.client
 from datetime import datetime
 import json
 import math
@@ -99,7 +101,7 @@ def request_json(url, headers, *, body=None, local=False, timeout=6):
         if error.code in (401, 403):
             raise QuotaError("unauthorized") from None
         raise QuotaError(f"HTTP {error.code}") from None
-    except (OSError, ValueError, UnicodeError):
+    except (OSError, ValueError, UnicodeError, http.client.HTTPException):
         raise QuotaError("connection") from None
     if len(payload) > 2_000_000:
         raise QuotaError("invalid_response")
@@ -192,7 +194,8 @@ def codex_rpc(executable):
         if process.poll() is None:
             process.kill()
         process.wait()
-        process.stdin.close()
+        with contextlib.suppress(OSError):
+            process.stdin.close()
         process.stdout.close()
 
 

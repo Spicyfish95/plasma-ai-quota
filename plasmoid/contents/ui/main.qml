@@ -251,7 +251,9 @@ PlasmoidItem {
     function applySnapshot(result, ids, manual = false) {
         if (!ids.length) {
             globalError = labels[result.configError] || "";
-            if (!result.configError) {
+            if (result.configError)
+                listRetry.restart();
+            else {
                 providers = providers.filter(provider => !provider.id.startsWith("api:")).concat(result.providers);
                 const requests = Object.assign({}, lastRequests);
                 for (const id of Object.keys(requests)) {
@@ -298,12 +300,20 @@ PlasmoidItem {
             readSessionUsage("antigravity");
     }
 
+    // A failed provider-list read is retried once after a pause instead of waiting for a restart.
+    Timer {
+        id: listRetry
+        interval: 30000
+        onTriggered: root.needsProviderList = true
+    }
+
     function markUnavailable(ids) {
         if (ids.length) {
             applySnapshot({providers: providers.filter(provider => ids.includes(provider.id))
                 .map(provider => ({id: provider.id, name: provider.name, rows: [], timestamp: 0, error: "timeout"}))}, ids);
         } else {
             globalError = tr("Could not load providers", "暂时无法读取服务商配置");
+            listRetry.restart();
         }
     }
 

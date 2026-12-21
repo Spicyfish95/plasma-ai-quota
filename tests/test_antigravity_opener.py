@@ -42,6 +42,7 @@ class OpenerTest(unittest.TestCase):
         with patch.object(opener, "quiet") as quiet, patch.object(opener, "reveal") as reveal:
             opener.handle(json.dumps({"action": "reveal", "url": self.file.as_uri()}))
             opener.handle(json.dumps({"action": "open", "url": "file:///does/not/exist"}))
+            opener.handle("[]")
         reveal.assert_called_once_with(self.file)
         quiet.assert_not_called()
 

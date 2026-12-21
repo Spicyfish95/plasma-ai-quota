@@ -22,6 +22,7 @@ HUD_PATH = Path(__file__).resolve().with_name("antigravity_hud.js")
 OVERLAY_VERSION_PATH = Path(__file__).resolve().with_name("antigravity_overlay.version")
 UPSTREAM_RAW = "https://raw.githubusercontent.com/yuexps/Antigravity-Hans/main/"
 UPDATE_INTERVAL_SECONDS = 24 * 3600
+MAX_WS_FRAME = 64 * 1024 * 1024
 LINKS_PATH = Path(__file__).resolve().with_name("antigravity_links.js")
 LINKS_VERSION = "links-v2"
 OPEN_BINDING = "agyQuotaOpen"
@@ -152,6 +153,8 @@ def _ws_recv_text(sock, leftover):
             length = struct.unpack("!H", read_exact(2))[0]
         elif length == 127:
             length = struct.unpack("!Q", read_exact(8))[0]
+        if length > MAX_WS_FRAME:
+            raise OSError("WebSocket frame too large")
         mask = read_exact(4) if masked else b""
         payload = read_exact(length) if length else b""
         if masked and length:
@@ -265,7 +268,7 @@ def valid_overlay(source):
 
 def write_atomic(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     temporary.write_bytes(data)
     os.replace(temporary, path)
 
@@ -287,7 +290,7 @@ def check_overlay_update(force=False):
         source = fetch_upstream("resources/antigravity-hans-overlay.js", 5_000_000).decode("utf-8")
         if not valid_overlay(source):
             raise ValueError("invalid upstream overlay")
-    except (OSError, ValueError):
+    except (OSError, ValueError, subprocess.SubprocessError):
         # A failed check also counts, so automatic checks stay at one attempt per interval.
         write_atomic(meta_path, json.dumps({**meta, "checked_at": time.time()}).encode("utf-8"))
         raise

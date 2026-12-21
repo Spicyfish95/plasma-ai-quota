@@ -99,6 +99,8 @@ OpenAI API 的近 24 小时统计显示在对应服务商卡片中。
 
 `0.3.102` 性能排查与竞态修复：`antigravity_hud.js` 的 `MutationObserver` 在 Codex 已挂载 HUD 且工具栏未变化、无新建聊天图标时直接短路返回，消除流式输出期间每条 DOM 变更触发的 `querySelectorAll` 与 `getBoundingClientRect` 强制布局回流（版本标记升级至 `centered-v7`）；`antigravity_i18n.py` 新增默认调试端口直连快路径 `list_app_targets()` 并在 `/proc` 扫描前先按原始字节过滤进程名，避免每次 2 秒轮询重复扫描全部进程；`main.qml` 切换窗口标题时取消正在进行的旧会话查询再立即发起新查询，修复轮询进行中切换会话偶发丢更新的竞态。已通过单元测试、`node --check`、`py_compile` 与 `qmllint` 检查。
 
+`0.3.103` 同步 [yuexps/Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans) `v0.5.9`（提交 `800167f`，MIT License）的 `antigravity-hans-overlay.js`，词库与渲染引擎由适配 Antigravity `2.37.0` 升级至 `2.42.0`（指纹 `app-2.42.0-20261220-r4`），新增 2.38–2.42 版本的设置页、动态提示及确认项文案。通过 `node --check` 语法检查。
+
 小部件在左下角以相同的格式显示 Codex 和 Antigravity 的会话标题、上下文占用、输出速率和缓存命中率。鼠标悬停可查看完整标题、已用上下文 Token／总容量、累计 Token、未缓存输入、缓存读写和输出。Token 数使用 K、M、B 缩写，缺少数据的指标显示 `—`。
 
 应用窗口已打开且开启对应账户的自动刷新时，面板左下角会话栏可见或已启用对应客户端的工具栏会话信息，小部件才会定期只读查询本机数据。已有统计时默认每两秒检查一次，可在「账户刷新」分别调为 2–60 秒。会话记录无变化时会自动延长轮询间隔，无数据时至少间隔十秒。关闭自动刷新后，点击相应卡片的刷新图标会读取一次会话统计。

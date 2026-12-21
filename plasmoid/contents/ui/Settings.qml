@@ -6,6 +6,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import "ProgressColor.js" as ProgressColor
+import "Backend.js" as Backend
 
 Controls.ScrollView {
     id: page
@@ -22,8 +23,21 @@ Controls.ScrollView {
     property alias cfg_antigravityLiveTranslate: antigravityLiveTranslate.checked
     property string cfg_antigravityLanguage: "zh"
     property alias cfg_antigravityShowHud: antigravityShowHud.checked
+    property string updateStatus: ""
     property alias cfg_antigravityAutoUpdate: antigravityAutoUpdate.checked
     property alias cfg_showSessionBar: showSessionBar.checked
+    ExecutableRequest {
+        id: overlayUpdate
+        timeout: 90000
+        onCompleted: result => {
+            if (!result?.ok)
+                page.updateStatus = page.tr("Update check failed", "检查更新失败");
+            else if (result.status === "updated")
+                page.updateStatus = page.tr("Updated to ", "已更新到 ") + result.latest;
+            else
+                page.updateStatus = page.tr("Already up to date: ", "已是最新：") + result.current;
+        }
+    }
     property int cfg_quotaStyle: 0
     property alias cfg_resetDisplay: resetDisplay.currentIndex
     property alias cfg_barThickness: barThickness.value
@@ -158,7 +172,23 @@ Controls.ScrollView {
             Controls.CheckBox {
                 id: antigravityAutoUpdate
                 enabled: antigravityLiveTranslate.checked
-                text: page.tr("Check Antigravity-Hans upstream daily and update automatically", "每日检查 Antigravity-Hans 上游并自动更新")
+                text: page.tr("Check Antigravity-Hans upstream once a day and update automatically", "每 24 小时检查一次 Antigravity-Hans 上游并自动更新")
+            }
+            FormLabel { text: "" }
+            RowLayout {
+                Controls.Button {
+                    text: page.tr("Check and update now", "立即检查并更新")
+                    enabled: !overlayUpdate.active
+                    onClicked: {
+                        page.updateStatus = page.tr("Checking…", "检查中…");
+                        overlayUpdate.start(Backend.command(Qt.resolvedUrl("../code/antigravity_i18n.py"),
+                            ["update", page.cfg_antigravityLanguage, "--force", "--request-id", String(Date.now())]));
+                    }
+                }
+                Controls.Label {
+                    text: page.updateStatus
+                    opacity: 0.7
+                }
             }
         }
 

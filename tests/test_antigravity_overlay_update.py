@@ -47,6 +47,14 @@ class OverlayUpdateTest(unittest.TestCase):
         with self.upstream("not-a-version"), self.assertRaises(ValueError):
             i18n.check_overlay_update(force=True)
 
+    def test_failed_check_counts_toward_interval_but_force_retries(self):
+        with patch.object(i18n, "fetch_upstream", side_effect=OSError("offline")):
+            with self.assertRaises(OSError):
+                i18n.check_overlay_update()
+            self.assertEqual(i18n.check_overlay_update()["status"], "skipped")
+            with self.assertRaises(OSError):
+                i18n.check_overlay_update(force=True)
+
     def test_stale_cache_ignored_after_bundled_upgrade(self):
         cache = Path(self.dir.name) / "plasma-ai-quota" / "antigravity-overlay"
         cache.mkdir(parents=True)

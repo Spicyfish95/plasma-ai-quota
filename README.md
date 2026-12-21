@@ -117,7 +117,7 @@ Codex 和 Antigravity 会先检查本地登录状态；未检测到登录账户�
 - **Ctrl + 左键**：网页用系统默认浏览器打开；文件用系统默认应用打开，文件夹用文件管理器打开；没有关联应用的文件会改为在文件管理器中定位。
 - 文件由随 Antigravity 调试端口自动启动的轻量辅助进程 `antigravity_opener.py` 调用 `xdg-open` 打开，Antigravity 关闭约 30 秒后自动退出；仅响应 Antigravity 主界面的请求，且只打开本机已存在的文件，忽略 `.desktop`。辅助进程未运行时，右键或 Ctrl + 左键文件会退回为在文件管理器中显示。
 
-当前内置词库同步自 Antigravity-Hans `v0.5.9`（适配 Antigravity `2.42.0`）。**自动更新**：在 **常规 → 账户刷新 → 汉化词库更新** 开启后（默认开启），Antigravity 打开时及每 6 小时，小部件会触发检查，实际每 24 小时最多向 GitHub 上游请求一次 `VERSION`。发现更高版本时下载 `antigravity-hans-overlay.js`，通过结构与 `node --check` 校验后保存到 `~/.config/plasma-ai-quota/antigravity-overlay/`，并立即重新注入运行中的 Antigravity；内置词库随插件升级到更高版本时则以内置为准。注意：这会把上游仓库 `main` 分支的脚本注入 Antigravity，不希望自动跟进时请关闭此项。手动检查：`python3 plasmoid/contents/code/antigravity_i18n.py update zh --force`。如需扩展词条，在 `~/.config/plasma-ai-quota/antigravity-translations.json` 中添加 `{"English": "中文"}` 映射。
+当前内置词库同步自 Antigravity-Hans `v0.5.9`（适配 Antigravity `2.42.0`）。**自动更新**：在 **常规 → 账户刷新 → 汉化词库更新** 开启后（默认开启），Antigravity 打开时及每 6 小时，小部件会触发检查，但每 24 小时内只向 GitHub 上游请求一次 `VERSION`（检查失败也计入这一次）。该开关下方的「立即检查并更新」按钮可随时手动检查并更新，不受 24 小时限制，并显示结果。发现更高版本时下载 `antigravity-hans-overlay.js`，通过结构与 `node --check` 校验后保存到 `~/.config/plasma-ai-quota/antigravity-overlay/`，并立即重新注入运行中的 Antigravity；内置词库随插件升级到更高版本时则以内置为准。注意：这会把上游仓库 `main` 分支的脚本注入 Antigravity，不希望自动跟进时请关闭此项。命令行手动检查：`python3 plasmoid/contents/code/antigravity_i18n.py update zh --force`。如需扩展词条，在 `~/.config/plasma-ai-quota/antigravity-translations.json` 中添加 `{"English": "中文"}` 映射。
 
 ## 添加 API 服务商
 

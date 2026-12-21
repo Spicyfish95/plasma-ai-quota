@@ -276,16 +276,21 @@ def check_overlay_update(force=False):
     current = active_overlay()[1]
     if not force and time.time() - float(meta.get("checked_at", 0)) < UPDATE_INTERVAL_SECONDS:
         return {"status": "skipped", "current": current}
-    latest = fetch_upstream("VERSION", 64).decode("utf-8").strip()
-    if not re.fullmatch(r"v?\d+(\.\d+)*", latest):
-        raise ValueError("bad upstream version")
     meta_path = config_dir() / "antigravity-overlay" / "meta.json"
-    if parse_version(latest) <= parse_version(current):
+    try:
+        latest = fetch_upstream("VERSION", 64).decode("utf-8").strip()
+        if not re.fullmatch(r"v?\d+(\.\d+)*", latest):
+            raise ValueError("bad upstream version")
+        if parse_version(latest) <= parse_version(current):
+            write_atomic(meta_path, json.dumps({**meta, "checked_at": time.time()}).encode("utf-8"))
+            return {"status": "current", "current": current, "latest": latest}
+        source = fetch_upstream("resources/antigravity-hans-overlay.js", 5_000_000).decode("utf-8")
+        if not valid_overlay(source):
+            raise ValueError("invalid upstream overlay")
+    except (OSError, ValueError):
+        # A failed check also counts, so automatic checks stay at one attempt per interval.
         write_atomic(meta_path, json.dumps({**meta, "checked_at": time.time()}).encode("utf-8"))
-        return {"status": "current", "current": current, "latest": latest}
-    source = fetch_upstream("resources/antigravity-hans-overlay.js", 5_000_000).decode("utf-8")
-    if not valid_overlay(source):
-        raise ValueError("invalid upstream overlay")
+        raise
     write_atomic(meta_path.with_name("overlay.js"), source.encode("utf-8"))
     write_atomic(meta_path, json.dumps({"version": latest, "checked_at": time.time()}).encode("utf-8"))
     return {"status": "updated", "current": current, "latest": latest}

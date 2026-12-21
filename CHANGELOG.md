@@ -133,3 +133,5 @@
 `0.3.105` 新增 Antigravity 会话内链接与文件的右键菜单（文件：使用默认应用打开 / 在文件管理器中打开；网页：在默认浏览器中打开 / 复制链接）及 Ctrl + 左键打开（网页走系统默认浏览器，文件走默认应用，文件夹或无关联应用的文件走文件管理器）。新增 `antigravity_links.js` 注入脚本与 `antigravity_opener.py` 辅助进程（通过 CDP `Runtime.addBinding` 接收请求，单实例锁，Antigravity 关闭约 30 秒后退出）；`antigravity_i18n.py` 抽出 `ws_connect`，快速同步增加链接脚本版本校验。定向测试覆盖路径解码与校验、默认应用回退、定位回退，并已在运行中的 Antigravity 实测右键菜单、定位、Ctrl + 左键文件夹。
 
 `0.3.106` 内置汉化脚本支持上游版本检测与自动更新：新增 `antigravity_overlay.version` 记录内置版本，`antigravity_i18n.py update` 读取上游 `VERSION`，发现更高版本后下载 `antigravity-hans-overlay.js`，校验后原子写入 `~/.config/plasma-ai-quota/antigravity-overlay/` 并重新注入运行中的 Antigravity；24 小时限频，网络或校验失败时保持原脚本。设置页新增「汉化词库更新」开关（`antigravityAutoUpdate`，默认开启），Antigravity 打开及每 6 小时触发检查。定向测试覆盖新版下载生效、同版本限频、非法内容拒绝、旧缓存失效，并已对真实上游完成版本检测，`qmllint` 与 `main.xml` 校验通过。
+
+`0.3.107` 汉化词库更新检查严格限为每 24 小时一次（检查失败也计入，避免离线时反复请求），并在设置页新增「立即检查并更新」按钮：强制忽略间隔，检查上游并立即安装、重新注入，同时显示「已更新到 / 已是最新 / 检查失败」。定向测试新增失败计入间隔且强制检查可重试，`qmllint` 通过。

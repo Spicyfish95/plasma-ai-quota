@@ -141,3 +141,5 @@
 `0.3.109` 全部代码审查（Python 后端、QML、HUD/链接脚本，上游 `antigravity_overlay.js` 除外）并修复：服务商列表读取失败或遇到临时配置错误后不再永久空白，改为 30 秒后自动重试；`request_json` 兼容 `HTTPException`（畸形响应归为连接错误）；Codex RPC 子进程提前退出时保留 `codex_rpc` 错误并避免关闭管道再抛异常；辅助进程忽略非对象载荷，不再因页面发来 `[]` 而断开；CDP WebSocket 帧长度上限 64 MB；`node --check` 超时也计入 24 小时检查间隔；缓存文件改用进程号临时名，避免并发更新互相覆盖。定向测试与 `qmllint` 通过。
 
 `0.3.110` 修复 Antigravity 2.42（Electron 44 / Chromium 152）下通过小部件启动后汉化、会话栏和链接菜单失效：Chromium 在默认用户数据目录下会忽略 `--remote-debugging-port`，现改用 `~/.config/plasma-ai-quota/antigravity-userdata`（指向 `~/.config/Antigravity` 的符号链接）作为 `--user-data-dir` 启动，数据与登录状态不变。需完全退出 Antigravity 后经小部件重新启动生效；已验证非默认数据目录下调试端口正常监听，默认目录下不监听。
+
+`0.3.111` 修复 Antigravity 中「中 / EN」入口默认显示为悬浮圆钮：注入脚本前先把入口位置初始化为用户在页面中保存的选择，未保存时默认「标题栏图标」，不再沿用页面残留的旧值。标题栏图标沿用上游 Antigravity-Hans 的实现，挂载在左上角导航簇（侧栏 / 后退 / 前进 / 搜索）之后。已通过调试端口在运行中的 Antigravity 验证图标出现在标题栏并截图确认；相关单元测试通过。

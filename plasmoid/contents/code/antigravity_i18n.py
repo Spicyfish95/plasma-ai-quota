@@ -317,6 +317,8 @@ def build_script(lang, *, force_lang=False):
                     if isinstance(key, str) and isinstance(value, str) and key.strip()]
     prelude = (
         f"window.__antigravityZhCustom = {json.dumps(custom_pairs, ensure_ascii=False)};\n"
+        # No Hans bridge here: the entry position is only the saved page preference, default title bar.
+        "try { const pos = window.localStorage?.getItem('antigravityHansEntryPos'); window.__antigravityHansEntryPos = pos === 'floating' ? 'floating' : 'titlebar'; } catch (_e) { window.__antigravityHansEntryPos = 'titlebar'; }\n"
         + (
             f"try {{ window.localStorage?.setItem('antigravityHansLang', {json.dumps(lang)}); }} catch (_e) {{}}\n"
             if force_lang else

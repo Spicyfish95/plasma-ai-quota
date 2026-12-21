@@ -145,3 +145,5 @@
 `0.3.111` 修复 Antigravity 中「中 / EN」入口默认显示为悬浮圆钮：注入脚本前先把入口位置初始化为用户在页面中保存的选择，未保存时默认「标题栏图标」，不再沿用页面残留的旧值。标题栏图标沿用上游 Antigravity-Hans 的实现，挂载在左上角导航簇（侧栏 / 后退 / 前进 / 搜索）之后。已通过调试端口在运行中的 Antigravity 验证图标出现在标题栏并截图确认；相关单元测试通过。
 
 `0.3.112` 修复 Antigravity `2.42.0-2` 下小部件不显示额度且对话栏不显示对话信息：该版本将可执行文件与 Wayland 窗口 `app_id` 由 `antigravity` 改为 `antigravity-app`，导致 `TaskManager.TasksModel` 无法识别已打开的窗口，`antigravityWindowOpen` 恒为 `false`，进而跳过额度查询、会话统计与对话栏 HUD 注入。`main.qml` 的 `matchesApp` 与 `antigravity_i18n.py` 的 `scan_antigravity_processes` 现同时兼容 `antigravity` 与 `antigravity-app`。已通过 `qmllint`、`py_compile`、`scan_antigravity_processes` 与 `TaskManager` 实测，并升级安装本地小部件。
+
+`0.3.113` 扫描 Antigravity `2.42.0-2` 客户端 `chrome.i18n` 与前端静态 UI 文案并新增内置补充词典 `antigravity_translations.json`（48 条缺失翻译）；同时改进上游汉化脚本更新逻辑：更新 `overlay.js` 时提取本地现有词条与 `preserved.json`，将上游未覆盖的本地翻译写入 `antigravity-overlay/preserved.json` 保留注入（上游已有或后续补齐的词条自动采用上游译文，用户个人 `antigravity-translations.json` 始终优先）。已通过单元测试、`py_compile`、实机重新注入与验证。

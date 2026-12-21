@@ -20,6 +20,8 @@ DEFAULT_CODEX_CDP_PORT = 19223
 OVERLAY_PATH = Path(__file__).resolve().with_name("antigravity_overlay.js")
 HUD_PATH = Path(__file__).resolve().with_name("antigravity_hud.js")
 OVERLAY_VERSION_PATH = Path(__file__).resolve().with_name("antigravity_overlay.version")
+BUNDLED_TRANSLATIONS_PATH = Path(__file__).resolve().with_name("antigravity_translations.json")
+OVERLAY_ENTRY_RE = re.compile(r'^\s*\[(?:\d+,\s*)?("(?:[^"\\]|\\.)+"),\s*("(?:[^"\\]|\\.)+")\]\s*,?\s*$', re.M)
 UPSTREAM_RAW = "https://raw.githubusercontent.com/yuexps/Antigravity-Hans/main/"
 UPDATE_INTERVAL_SECONDS = 24 * 3600
 MAX_WS_FRAME = 64 * 1024 * 1024
@@ -273,10 +275,35 @@ def write_atomic(path, data):
     os.replace(temporary, path)
 
 
+def preserved_translations_path():
+    return config_dir() / "antigravity-overlay" / "preserved.json"
+
+
+def load_json_dict(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def extract_overlay_translations(source):
+    entries = {}
+    for match in OVERLAY_ENTRY_RE.finditer(source):
+        try:
+            key = json.loads(match.group(1))
+            value = json.loads(match.group(2))
+        except ValueError:
+            continue
+        if isinstance(key, str) and isinstance(value, str) and key.strip():
+            entries[key.strip()] = value
+    return entries
+
+
 def check_overlay_update(force=False):
     """Check upstream Antigravity-Hans for a newer overlay and cache it. Returns a status dict."""
     meta = read_cached_meta()
-    current = active_overlay()[1]
+    active_path, current = active_overlay()
     if not force and time.time() - float(meta.get("checked_at", 0)) < UPDATE_INTERVAL_SECONDS:
         return {"status": "skipped", "current": current}
     meta_path = config_dir() / "antigravity-overlay" / "meta.json"
@@ -294,27 +321,37 @@ def check_overlay_update(force=False):
         # A failed check also counts, so automatic checks stay at one attempt per interval.
         write_atomic(meta_path, json.dumps({**meta, "checked_at": time.time()}).encode("utf-8"))
         raise
+    upstream_keys = {key.lower() for key in extract_overlay_translations(source)}
+    local_entries = extract_overlay_translations(active_path.read_text(encoding="utf-8"))
+    preserved = {
+        key.strip(): value
+        for key, value in {**load_json_dict(preserved_translations_path()), **local_entries}.items()
+        if isinstance(key, str) and isinstance(value, str) and key.strip() and key.strip().lower() not in upstream_keys
+    }
     write_atomic(meta_path.with_name("overlay.js"), source.encode("utf-8"))
+    write_atomic(preserved_translations_path(), json.dumps(preserved, ensure_ascii=False, indent=2).encode("utf-8"))
     write_atomic(meta_path, json.dumps({"version": latest, "checked_at": time.time()}).encode("utf-8"))
-    return {"status": "updated", "current": current, "latest": latest}
+    return {"status": "updated", "current": current, "latest": latest, "preserved": len(preserved)}
 
 
 def load_extra_dict():
-    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    custom_path = config_home / "plasma-ai-quota" / "antigravity-translations.json"
-    try:
-        data = json.loads(custom_path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    return load_json_dict(config_dir() / "antigravity-translations.json")
 
 
 def build_script(lang, *, force_lang=False):
     overlay = active_overlay()[0].read_text(encoding="utf-8")
     hud = HUD_PATH.read_text(encoding="utf-8")
     links = LINKS_PATH.read_text(encoding="utf-8")
-    custom_pairs = [[key, value] for key, value in load_extra_dict().items()
-                    if isinstance(key, str) and isinstance(value, str) and key.strip()]
+    upstream_keys = {key.lower() for key in extract_overlay_translations(overlay)}
+    merged = {}
+    for source_dict in (load_json_dict(preserved_translations_path()), load_json_dict(BUNDLED_TRANSLATIONS_PATH)):
+        for key, value in source_dict.items():
+            if isinstance(key, str) and isinstance(value, str) and key.strip() and key.strip().lower() not in upstream_keys:
+                merged[key.strip()] = value
+    for key, value in load_extra_dict().items():
+        if isinstance(key, str) and isinstance(value, str) and key.strip():
+            merged[key.strip()] = value
+    custom_pairs = [[key, value] for key, value in merged.items()]
     prelude = (
         f"window.__antigravityZhCustom = {json.dumps(custom_pairs, ensure_ascii=False)};\n"
         # No Hans bridge here: the entry position is only the saved page preference, default title bar.

@@ -135,3 +135,5 @@
 `0.3.106` 内置汉化脚本支持上游版本检测与自动更新：新增 `antigravity_overlay.version` 记录内置版本，`antigravity_i18n.py update` 读取上游 `VERSION`，发现更高版本后下载 `antigravity-hans-overlay.js`，校验后原子写入 `~/.config/plasma-ai-quota/antigravity-overlay/` 并重新注入运行中的 Antigravity；24 小时限频，网络或校验失败时保持原脚本。设置页新增「汉化词库更新」开关（`antigravityAutoUpdate`，默认开启），Antigravity 打开及每 6 小时触发检查。定向测试覆盖新版下载生效、同版本限频、非法内容拒绝、旧缓存失效，并已对真实上游完成版本检测，`qmllint` 与 `main.xml` 校验通过。
 
 `0.3.107` 汉化词库更新检查严格限为每 24 小时一次（检查失败也计入，避免离线时反复请求），并在设置页新增「立即检查并更新」按钮：强制忽略间隔，检查上游并立即安装、重新注入，同时显示「已更新到 / 已是最新 / 检查失败」。定向测试新增失败计入间隔且强制检查可重试，`qmllint` 通过。
+
+`0.3.108` 全面检查（Python/JS/QML 语法与 `qmllint` 零错误、全部 13 项单元测试通过、`hud` 单次调用约 100 ms、辅助进程单实例）并修复一处问题：会话链接脚本此前会接管 Antigravity 内网页预览等非主界面页面的右键菜单与 Ctrl + 点击，现在仅在含 `electronNative` 的主界面生效，其他页面只写入同步标记（脚本版本 `links-v2`）。

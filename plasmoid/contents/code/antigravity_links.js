@@ -1,9 +1,12 @@
 (() => {
-    const VERSION = "links-v1";
+    const VERSION = "links-v2";
     if (window.__agyQuotaLinks === VERSION)
         return;
     window.__agyQuotaLinksCleanup?.();
     window.__agyQuotaLinks = VERSION;
+    // Other pages (e.g. web previews) are only marked as synced; their links stay untouched.
+    if (!window.electronNative)
+        return;
 
     const MENU_ID = "agy-quota-link-menu";
     const TARGET_SELECTOR = "button[data-uri], a[href]";

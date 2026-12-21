@@ -23,7 +23,7 @@ OVERLAY_VERSION_PATH = Path(__file__).resolve().with_name("antigravity_overlay.v
 UPSTREAM_RAW = "https://raw.githubusercontent.com/yuexps/Antigravity-Hans/main/"
 UPDATE_INTERVAL_SECONDS = 24 * 3600
 LINKS_PATH = Path(__file__).resolve().with_name("antigravity_links.js")
-LINKS_VERSION = "links-v1"
+LINKS_VERSION = "links-v2"
 OPEN_BINDING = "agyQuotaOpen"
 
 

@@ -589,7 +589,8 @@ PlasmoidItem {
                 return false;
             const appId = String(data(windowIndex, TaskManager.AbstractTasksModel.AppId))
                 .toLowerCase().replace(/\s+\(.*\)$/, "").replace(/\.desktop$/, "");
-            return app === "codex" ? (appId === "chatgpt" || appId === "codex") : appId === "antigravity";
+            return app === "codex" ? (appId === "chatgpt" || appId === "codex")
+                : (appId === "antigravity" || appId === "antigravity-app");
         }
 
         function focusAppWindow(app) {

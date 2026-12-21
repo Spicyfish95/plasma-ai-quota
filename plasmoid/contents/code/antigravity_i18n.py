@@ -28,7 +28,7 @@ LINKS_VERSION = "links-v2"
 OPEN_BINDING = "agyQuotaOpen"
 
 
-def scan_app_processes(match_substr, binary_name):
+def scan_app_processes(match_substr, binary_names):
     running = False
     uid = os.getuid()
     needle = match_substr.encode("ascii")
@@ -47,7 +47,7 @@ def scan_app_processes(match_substr, binary_name):
         tokens = [token for token in raw.replace("\0", " ").split() if token]
         if not tokens or match_substr not in tokens[0].lower():
             continue
-        if (Path(tokens[0]).name.lower() == binary_name
+        if (Path(tokens[0]).name.lower() in binary_names
                 and not any(arg.startswith(("--type=", "--import=")) for arg in tokens[1:])):
             running = True
         match = re.search(r"--remote-debugging-port(?:=|\s+)(\d+)", raw)
@@ -59,7 +59,7 @@ def scan_app_processes(match_substr, binary_name):
 
 
 def scan_antigravity_processes():
-    return scan_app_processes("antigravity", "antigravity")
+    return scan_app_processes("antigravity", ("antigravity", "antigravity-app"))
 
 
 def find_cdp_port():
@@ -67,7 +67,7 @@ def find_cdp_port():
 
 
 def find_codex_cdp_port():
-    return scan_app_processes("chatgpt", "chatgpt")[1]
+    return scan_app_processes("chatgpt", ("chatgpt",))[1]
 
 
 def list_targets(port, timeout=1.5):

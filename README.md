@@ -164,5 +164,4 @@ python3 plasmoid/contents/code/quotas.py
 ## 致谢
 
 - [CodexBar](https://github.com/steipete/CodexBar)：Codex 与 Antigravity 的数据来源和协议参考；界面和读取代码针对 Linux 与 Plasma 6 实现。
-- [Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans)：Antigravity 汉化词库与渲染引擎（MIT License）。
 - [GravityBox](https://github.com/Enzoo404/gravitybox)：会话 HUD 指标说明。

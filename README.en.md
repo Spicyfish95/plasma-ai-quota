@@ -164,5 +164,4 @@ python3 plasmoid/contents/code/quotas.py
 ## Credits
 
 - [CodexBar](https://github.com/steipete/CodexBar): data sources and protocol reference for Codex and Antigravity; the UI and reading code are implemented for Linux and Plasma 6.
-- [Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans): Antigravity translation dictionary and rendering engine (MIT License).
 - [GravityBox](https://github.com/Enzoo404/gravitybox): session HUD metric notes.

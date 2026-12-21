@@ -98,7 +98,7 @@ The bottom-left of the widget shows, in one format for Codex and Antigravity, th
 
 - **Polling**: local data is read (read-only) periodically only while the app window is open and the account's auto-refresh is on, with the session bar visible or the client's toolbar session info enabled. Default every 2 s, adjustable from 2 to 60 s under "Account refresh"; the interval backs off when records are unchanged and is at least 10 s without data.
 - **Matching**: Codex prefers the open conversation's title (falling back to the most recently updated unarchived main session); Antigravity prefers the conversation UUID being viewed. Switching history chats updates immediately.
-- **Speed**: Codex estimates average output speed from the latest completed timed turn, and a leading `~` marks an estimate; Antigravity uses requests with valid durations, and a `~` on context capacity means the model's reference capacity is used. Metric definitions follow [GravityBox's session HUD notes](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD.md).
+- **Speed**: Codex estimates average output speed from the latest completed timed turn, and a leading `~` marks an estimate; Antigravity uses requests with valid durations, and a `~` on context capacity means the model's reference capacity is used. Metric definitions follow [GravityBox's session HUD notes](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD_ARCHITECTURE.md).
 
 ## Antigravity live EN/ZH switching and toolbar HUD
 

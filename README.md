@@ -98,7 +98,7 @@ Codex 和 Antigravity 会先检查本地登录状态；未检测到登录账户�
 
 - **轮询**：仅在应用窗口已打开且对应账户开启自动刷新、会话栏可见或已启用该客户端的工具栏会话信息时，才定期只读查询本机数据。默认每 2 秒检查一次，可在「账户刷新」分别调为 2–60 秒；记录无变化时自动延长间隔，无数据时至少间隔 10 秒。
 - **会话匹配**：Codex 优先匹配当前打开的会话标题（未匹配时回退到最近更新的未归档主会话）；Antigravity 优先匹配当前浏览的会话 UUID，切换历史聊天即时更新。
-- **速率**：Codex 按最近一次有计时的已完成轮次估算平均输出速率，速率前的 `~` 表示估算；Antigravity 按有有效耗时的请求计算，上下文容量带 `~` 表示使用模型参考容量。指标含义参考 [GravityBox 的会话 HUD 说明](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD.md)。
+- **速率**：Codex 按最近一次有计时的已完成轮次估算平均输出速率，速率前的 `~` 表示估算；Antigravity 按有有效耗时的请求计算，上下文容量带 `~` 表示使用模型参考容量。指标含义参考 [GravityBox 的会话 HUD 说明](https://github.com/Enzoo404/gravitybox/blob/HEAD/docs/CONVERSATION_STATUS_HUD_ARCHITECTURE.md)。
 
 ## Antigravity 实时中英切换与工具栏 HUD
 

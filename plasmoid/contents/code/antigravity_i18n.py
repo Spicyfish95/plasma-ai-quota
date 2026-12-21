@@ -388,6 +388,16 @@ def wait_and_apply(port, lang, timeout=15.0):
     return 0
 
 
+def cdp_user_data_dir():
+    # Chromium 136+ ignores --remote-debugging-port when the user data dir is the default one.
+    # A symlink to the real dir keeps the same data under a non-default path.
+    link = config_dir() / "antigravity-userdata"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if not link.is_symlink():
+        link.symlink_to(Path.home() / ".config" / "Antigravity")
+    return link
+
+
 def launch_with_cdp(lang, port):
     running, existing_port = scan_antigravity_processes()
     if existing_port is not None:
@@ -407,7 +417,8 @@ def launch_with_cdp(lang, port):
     if not os.access(executable, os.X_OK):
         return {"ok": False, "error": "antigravity_missing"}
     subprocess.Popen(
-        [executable, "--remote-debugging-address=127.0.0.1", f"--remote-debugging-port={port}"],
+        [executable, f"--user-data-dir={cdp_user_data_dir()}",
+         "--remote-debugging-address=127.0.0.1", f"--remote-debugging-port={port}"],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True,
     )

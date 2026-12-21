@@ -139,3 +139,5 @@
 `0.3.108` 全面检查（Python/JS/QML 语法与 `qmllint` 零错误、全部 13 项单元测试通过、`hud` 单次调用约 100 ms、辅助进程单实例）并修复一处问题：会话链接脚本此前会接管 Antigravity 内网页预览等非主界面页面的右键菜单与 Ctrl + 点击，现在仅在含 `electronNative` 的主界面生效，其他页面只写入同步标记（脚本版本 `links-v2`）。
 
 `0.3.109` 全部代码审查（Python 后端、QML、HUD/链接脚本，上游 `antigravity_overlay.js` 除外）并修复：服务商列表读取失败或遇到临时配置错误后不再永久空白，改为 30 秒后自动重试；`request_json` 兼容 `HTTPException`（畸形响应归为连接错误）；Codex RPC 子进程提前退出时保留 `codex_rpc` 错误并避免关闭管道再抛异常；辅助进程忽略非对象载荷，不再因页面发来 `[]` 而断开；CDP WebSocket 帧长度上限 64 MB；`node --check` 超时也计入 24 小时检查间隔；缓存文件改用进程号临时名，避免并发更新互相覆盖。定向测试与 `qmllint` 通过。
+
+`0.3.110` 修复 Antigravity 2.42（Electron 44 / Chromium 152）下通过小部件启动后汉化、会话栏和链接菜单失效：Chromium 在默认用户数据目录下会忽略 `--remote-debugging-port`，现改用 `~/.config/plasma-ai-quota/antigravity-userdata`（指向 `~/.config/Antigravity` 的符号链接）作为 `--user-data-dir` 启动，数据与登录状态不变。需完全退出 Antigravity 后经小部件重新启动生效；已验证非默认数据目录下调试端口正常监听，默认目录下不监听。

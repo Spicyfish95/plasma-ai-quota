@@ -153,3 +153,5 @@
 `0.3.115` 修复从小部件无法启动/连接 Antigravity：`0.3.114` 清理参数时误删了 `antigravity_i18n.py` 的隐藏参数 `--request-id`，而 `main.qml` 的 `command()` 会为所有脚本调用附加 `--request-id`，导致 `launch`/`set`/`ensure`/`hud`/`codex-hud` 全部报错退出（exit code 2）。已恢复 `--request-id` 并补充 CLI 回归测试，已升级安装并重新打包。
 
 `0.3.116` 修复部分原生右键菜单仍显示英文：`main.js` 会在注入脚本之后重新赋值 `window.chrome.i18n = { ..., getMessage }`，导致 `0.3.114` 的一次性代理未挂到实际对象上。现改用 `Object.defineProperty(chrome, 'i18n', ...)` 拦截赋值并自动包裹 `getMessage`（指纹 `app-2.42.0-20261221-local2`），清理时还原原函数和属性描述符；同时从实机剩余未译短词中再补充 17 条到 `antigravity_translations.json`（共 65 条）。已通过 `node --check`、Node `vm` 拦截赋值测试、实机注入确认（`hooked: True`，`Copy Link`/`Archive`/`Restore` 均返回中文）以及升级安装与打包。
+
+`0.3.117` 清理「中 / EN」按钮菜单中的 `Antigravity-Hans` 插件相关项：移除「检查汉化更新」「关于 Antigravity-Hans」「退出汉化注入」菜单项、悬浮提示中的 `（Antigravity-Hans）` 后缀、`RELEASES_URL` 及对应的弹窗/卸载引导代码，菜单仅保留「界面语言」「选项名保留英文」「入口位置」（指纹 `app-2.42.0-20261221-local3`）。已通过 `node --check`、实机注入、升级安装与重新打包。

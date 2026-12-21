@@ -33,6 +33,13 @@ class AntigravityTranslationsTest(unittest.TestCase):
         self.assertIn('["Local Extra", "额外词条"]', script)
         self.assertIn('["Read page", "读取页面"]', script)
 
+    def test_cli_accepts_request_id(self):
+        with patch.object(i18n, "find_cdp_port", return_value=None), \
+                patch.object(sys, "argv", ["antigravity_i18n.py", "ensure", "zh", "--request-id", "test-1"]):
+            with patch("builtins.print") as printed:
+                i18n.main()
+        self.assertEqual(json.loads(printed.call_args[0][0]), {"ok": False, "error": "no_cdp"})
+
 
 if __name__ == "__main__":
     unittest.main()

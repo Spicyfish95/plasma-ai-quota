@@ -408,6 +408,7 @@ def main():
     parser.add_argument("lang", nargs="?", choices=("zh", "en"), default="zh")
     parser.add_argument("--port", type=int, default=DEFAULT_CDP_PORT)
     parser.add_argument("--usage", help="JSON session usage payload for in-app HUD")
+    parser.add_argument("--request-id", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     try:

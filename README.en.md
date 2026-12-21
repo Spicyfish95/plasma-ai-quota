@@ -15,7 +15,7 @@
 - **Codex / Antigravity quotas**: remaining percentage, reset time and credit balance; cards appear and disappear with the app windows.
 - **API provider usage**: built-in OpenAI, DeepSeek and OpenRouter, plus any custom service exposing an HTTPS GET JSON endpoint.
 - **Session info bar**: session title, context usage, output speed, cache hit rate and token breakdown, shown at the bottom-left of the widget and in Antigravity's composer toolbar.
-- **Live EN/ZH switching for Antigravity**: no app files modified, no resident daemon; integrates the [Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans) translation dictionary.
+- **Live EN/ZH switching for Antigravity**: no app files modified, no resident daemon; uses a built-in local translation dictionary and supplemental overrides.
 - **Highly customizable look**: global or tabbed layout, bar / ring / water-level progress, frosted-glass, solid or translucent backgrounds, low-quota warning color.
 
 ## Supported services
@@ -102,10 +102,10 @@ The bottom-left of the widget shows, in one format for Codex and Antigravity, th
 
 ## Antigravity live EN/ZH switching and toolbar HUD
 
-Based on the zero-patch approach of [Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans) (MIT License): no app files are modified and no background daemon stays resident.
+Uses a zero-patch approach: no app files are modified and no background daemon stays resident.
 
 1. Under **General → Account refresh**, enable "Enable live EN/ZH switching when launching Antigravity from the widget" and set the default language.
-2. When Antigravity is launched from the widget, a debug port is opened on `127.0.0.1` only and the translation script is injected on demand. As upstream, the "中 / EN" button is shown in the window title bar by default: click to switch language, double-click or right-click for options, where it can be changed to a draggable floating button at the bottom right; narrow windows or those without a usable title bar fall back to the floating button automatically.
+2. When Antigravity is launched from the widget, a debug port is opened on `127.0.0.1` only and the translation script is injected on demand. The "中 / EN" button is shown in the window title bar by default: click to switch language, double-click or right-click for options, where it can be changed to a draggable floating button at the bottom right; narrow windows or those without a usable title bar fall back to the floating button automatically.
 3. English mode disconnects the `MutationObserver` for zero overhead; Chinese mode renders incrementally in batches and skips editors, terminals and code blocks.
 4. With "Show session info in Antigravity toolbar" on (default), a session HUD appears in the composer footer toolbar with a hover detail card; it is re-injected automatically after the window reopens or the server restarts.
 
@@ -117,7 +117,7 @@ With live EN/ZH switching enabled, web links and file/folder links in Antigravit
 - **Ctrl + left click**: web links open in the system default browser; files open with the system default app and folders in the file manager; files with no associated app are revealed in the file manager instead.
 - Files are opened via `xdg-open` by a small helper, `antigravity_opener.py`, started automatically alongside the Antigravity debug port and exiting about 30 s after Antigravity closes. It only serves requests from Antigravity's main UI and opens only existing local files (`.desktop` is ignored). If the helper is not running, context-menu and Ctrl + click on files fall back to revealing them in the file manager.
 
-The dictionary is managed entirely locally (no upstream auto-update or remote script fetching): it bundles `antigravity_overlay.js` (originally seeded from Antigravity-Hans, now locally maintained) and `antigravity_translations.json`, and wraps `chrome.i18n.getMessage` so native Electron context menus (Rename, Archive, Delete, Copy Link, etc.) are translated in Chinese mode as well. To add or override personal terms, put `{"English": "中文"}` mappings in `~/.config/plasma-ai-quota/antigravity-translations.json` (highest precedence).
+The dictionary is managed entirely locally: it bundles `antigravity_overlay.js` and `antigravity_translations.json`, and wraps `chrome.i18n.getMessage` so native Electron context menus (Rename, Archive, Delete, Copy Link, etc.) are translated in Chinese mode as well. To add or override personal terms, put `{"English": "中文"}` mappings in `~/.config/plasma-ai-quota/antigravity-translations.json` (highest precedence).
 
 ## Adding an API provider
 

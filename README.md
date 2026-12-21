@@ -15,7 +15,7 @@
 - **Codex / Antigravity 额度**：剩余比例、重置时间、积分余额，随应用窗口的打开和关闭自动显示或隐藏。
 - **API 服务商用量**：内置 OpenAI、DeepSeek、OpenRouter，并支持任意提供 HTTPS GET JSON 接口的自定义服务。
 - **会话信息栏**：小部件左下角和 Antigravity 输入框工具栏显示会话标题、上下文占用、输出速率、缓存命中率与 Token 明细。
-- **Antigravity 实时中英切换**：不修改应用文件、无常驻守护进程，集成 [Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans) 汉化词库。
+- **Antigravity 实时中英切换**：不修改应用文件、无常驻守护进程，内置本地汉化词库与补充词典。
 - **高度可定制外观**：全局 / 标签两种布局，条形、圆环、水位三种进度样式，毛玻璃、纯色、半透明背景，低额度警告色。
 
 ## 支持的服务
@@ -102,10 +102,10 @@ Codex 和 Antigravity 会先检查本地登录状态；未检测到登录账户�
 
 ## Antigravity 实时中英切换与工具栏 HUD
 
-参考 [Antigravity-Hans](https://github.com/yuexps/Antigravity-Hans)（MIT License）的零改包思路：不修改应用文件，无常驻后台进程。
+采用零改包方式：不修改应用文件，无常驻后台进程。
 
 1. 在 **常规 → 账户刷新** 开启「从小部件启动 Antigravity 时启用实时中英切换」，并设置默认语言。
-2. 通过小部件启动 Antigravity 时，仅在 `127.0.0.1` 开启调试端口并按需注入汉化脚本。与上游一致，默认在窗口标题栏显示「中 / EN」按钮：单击切换语言，双击或右键打开选项，可改为右下角可拖动的悬浮圆钮；窗口过窄或无可用标题栏时自动改用圆钮。
+2. 通过小部件启动 Antigravity 时，仅在 `127.0.0.1` 开启调试端口并按需注入汉化脚本。默认在窗口标题栏显示「中 / EN」按钮：单击切换语言，双击或右键打开选项，可改为右下角可拖动的悬浮圆钮；窗口过窄或无可用标题栏时自动改用圆钮。
 3. 英文模式自动断开 `MutationObserver`，零开销；中文模式增量批处理渲染，并跳过编辑器、终端和代码块。
 4. 开启「在 Antigravity 工具栏显示会话信息」（默认开启）后，输入框底部工具栏显示会话 HUD，悬停出现详情卡片；窗口重开或服务重启后自动补注。
 
@@ -117,7 +117,7 @@ Codex 和 Antigravity 会先检查本地登录状态；未检测到登录账户�
 - **Ctrl + 左键**：网页用系统默认浏览器打开；文件用系统默认应用打开，文件夹用文件管理器打开；没有关联应用的文件会改为在文件管理器中定位。
 - 文件由随 Antigravity 调试端口自动启动的轻量辅助进程 `antigravity_opener.py` 调用 `xdg-open` 打开，Antigravity 关闭约 30 秒后自动退出；仅响应 Antigravity 主界面的请求，且只打开本机已存在的文件，忽略 `.desktop`。辅助进程未运行时，右键或 Ctrl + 左键文件会退回为在文件管理器中显示。
 
-词库完全在本地维护（无上游自动更新、不联网拉取脚本）：内置 `antigravity_overlay.js` 主词库（初始同步自 Antigravity-Hans，现本地维护）与 `antigravity_translations.json` 补充词典；同时拦截 `chrome.i18n.getMessage`，使 Electron 原生右键菜单（如重命名、归档、删除、复制链接等）也随中文模式汉化。如需扩展或覆盖个人词条，在 `~/.config/plasma-ai-quota/antigravity-translations.json` 中添加 `{"English": "中文"}` 映射即可（优先级最高）。
+词库完全在本地维护：内置 `antigravity_overlay.js` 主词库与 `antigravity_translations.json` 补充词典；同时拦截 `chrome.i18n.getMessage`，使 Electron 原生右键菜单（如重命名、归档、删除、复制链接等）也随中文模式汉化。如需扩展或覆盖个人词条，在 `~/.config/plasma-ai-quota/antigravity-translations.json` 中添加 `{"English": "中文"}` 映射即可（优先级最高）。
 
 ## 添加 API 服务商
 

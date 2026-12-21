@@ -480,7 +480,6 @@ PlasmoidItem {
         } else if (settings.antigravityLiveTranslate && !antigravityI18n.active && !antigravityHudSync.active) {
             antigravityHudSync.start(command("antigravity_i18n.py", ["ensure", antigravityLang]));
         }
-        checkAntigravityTranslationUpdate();
         updateWindowProvider("antigravity", antigravityWindowOpen);
     }
 
@@ -524,7 +523,6 @@ PlasmoidItem {
             if (root.refreshMinutes("antigravity") < 0)
                 root.antigravityStarting = false;
         }
-        function onAntigravityAutoUpdateChanged() { root.checkAntigravityTranslationUpdate(); }
         function onAntigravityShowHudChanged() {
             if (!root.antigravityWindowOpen || !root.settings.antigravityLiveTranslate)
                 return;
@@ -638,25 +636,6 @@ PlasmoidItem {
         }
         onModelReset: updateAppWindows()
         Component.onCompleted: updateAppWindows()
-    }
-
-    // The helper checks upstream at most once a day, so this can be called freely.
-    function checkAntigravityTranslationUpdate() {
-        if (antigravityWindowOpen && settings.antigravityLiveTranslate && settings.antigravityAutoUpdate
-            && !antigravityOverlayUpdate.active)
-            antigravityOverlayUpdate.start(command("antigravity_i18n.py", ["update", antigravityLang]));
-    }
-
-    ExecutableRequest {
-        id: antigravityOverlayUpdate
-        timeout: 90000
-    }
-
-    Timer {
-        interval: 6 * 3600 * 1000
-        repeat: true
-        running: root.antigravityWindowOpen
-        onTriggered: root.checkAntigravityTranslationUpdate()
     }
 
     property string antigravityI18nError: ""

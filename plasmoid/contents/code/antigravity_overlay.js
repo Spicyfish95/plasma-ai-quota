@@ -1,6 +1,6 @@
 (() => {
   if (typeof window === 'undefined') return;
-  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.42.0-20261220-r4';
+  const fingerprint = window.__antigravityZhPatchRequestedFingerprint || 'app-2.42.0-20261221-local1';
   if (window.__antigravityZhPatchInstalled === true && window.__observedDocument === document && window.__antigravityZhPatchFingerprint === fingerprint) return;
   const updating = window.__antigravityZhPatchInstalled === true && window.__observedDocument === document;
   if (typeof window.__antigravityZhPatchCleanup === 'function') window.__antigravityZhPatchCleanup();
@@ -14,6 +14,7 @@
   let removePreferenceSync = null;
   let closeHansModal = null;
   let hansThemeStyle = null;
+  let restoreChromeI18n = null;
   let ideNlsChanges = [];
   window.__antigravityZhPatchCleanup = () => {
     cancelled = true;
@@ -26,6 +27,7 @@
       pendingBridgeCalls.delete(id);
     }
     restoreIdeNlsMessages();
+    restoreChromeI18n?.();
     removePreferenceSync?.();
     closeHansModal?.();
     removeToggleUI?.();
@@ -10931,6 +10933,24 @@ function translateTextValue(node) {
     });
     mountToggleUI();
   }
+
+  function installChromeI18nHook() {
+    const i18n = window.chrome?.i18n;
+    if (!i18n || typeof i18n.getMessage !== 'function') return;
+    const orig = i18n.__agyOrigGetMessage || i18n.getMessage.bind(i18n);
+    i18n.__agyOrigGetMessage = orig;
+    const wrapped = function (...args) {
+      const raw = orig(...args);
+      if (lang !== 'zh' || typeof raw !== 'string' || !raw) return raw;
+      return translate(raw);
+    };
+    i18n.getMessage = wrapped;
+    restoreChromeI18n = () => {
+      if (i18n.getMessage === wrapped) i18n.getMessage = orig;
+    };
+  }
+
+  installChromeI18nHook();
 
   if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', run, { once: true });
